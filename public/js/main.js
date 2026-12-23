@@ -1,0 +1,192 @@
+// Menus, garage, settings, local modes and online screens.
+import { World, CHARS, KARTS, CLASSES, stats } from './world.js';
+import { TRACKS, buildPath } from './tracks.js';
+import { PAINTS, HATS } from './models.js';
+import { Stage, Attract, Podium, Race, h, fmt, face } from './game.js';
+import { Net, NetRace } from './net.js';
+import * as audio from './audio.js';
+import { ACTIONS, DEF_KEYS, DEF_PAD, padName, keyName, pads, stick, keys } from './input.js';
+import { SERVER } from './config.js';
+
+// ---------------- saved data ----------------
+const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem('zk.' + k) || '{}') }; } catch { return { ...d }; } };
+const S = load('settings', { sfx: 0.4, music: 0.25, vol: 0, quality: 1, scale: 1, retro: false, cap: 0, server: '', keys: DEF_KEYS, pads: [DEF_PAD, DEF_PAD, DEF_PAD, DEF_PAD], showFps: false, vsync: true });
+const P = load('profile', { name: '', coins: 0, karts: [0, 1], paints: [0, 1, 2, 3, 4], hats: [0], looks: [0, 1, 2, 3].map(i => ({ char: i, kart: 0, paint: i, hat: 0 })), trial: {}, races: 0, wins: 0 });
+if (S.vol !== 2) { S.sfx = 0.4; S.music = 0.25; S.vol = 2; }   // one-time reset of the old, too loud defaults
+const save = () => { localStorage.setItem('zk.settings', JSON.stringify(S)); localStorage.setItem('zk.profile', JSON.stringify(P)); };
+const COST = { karts: i => KARTS[i].cost, paints: () => 60, hats: () => 100 }, PTS = [10, 8, 6, 5, 4, 3, 2, 1], app = window.zk;
+
+// ---------------- shell ----------------
+const ui = document.getElementById('ui'), stage = new Stage(document.getElementById('gl')); let race = null, cup = null, screen = null, backTo = null, podium = null;
+const apply = () => { stage.config(S); audio.setVolume(S); document.getElementById('fps').hidden = !S.showFps; };
+setInterval(() => { if (S.showFps) document.getElementById('fps').textContent = `${Math.round(stage.fps)} FPS · ${stage.ms.toFixed(1)} ms`; }, 500);
+function toast(t, act) { const e = h('div', 'toast', t); if (act) e.append(btn(act[0], () => { e.remove(); act[1](); }, 'sm')); document.getElementById('toasts').append(e); setTimeout(() => e.remove(), act ? 15000 : 4000); }
+function btn(label, fn, cls = '') { const b = h('button', 'btn ' + cls, label); b.onclick = () => { audio.unlock(); audio.play(cls.includes('back') ? 'back' : 'ok'); fn(b); }; return b; }
+const field = (ph, val = '', o = {}) => Object.assign(h('input'), { placeholder: ph, value: val, maxLength: 24, autocomplete: 'off', ...o }), row = (...k) => h('div', 'row', ...k), labelled = (l, ...k) => h('label', 'field', h('span', '', l), ...k);
+function choice(opts, val, fn) { const d = h('div', 'choice'); const draw = () => d.replaceChildren(...opts.map(([v, l]) => { const b = h('button', v === val ? 'on' : '', l); b.setAttribute('aria-pressed', v === val); b.onclick = () => { val = v; audio.play('move'); draw(); fn(v); [...d.children].find(q => q.className)?.focus(); }; return b; })); draw(); return d; }
+function show(name, back, ...kids) { screen = name; backTo = back; ui.className = 'scr-' + name; ui.replaceChildren(...kids.flat().filter(Boolean)); ui.hidden = false; (ui.querySelector('[data-first]') || ui.querySelector('button:not(.back)'))?.focus({ preventScroll: true }); }
+const head = (t, sub) => h('header', '', backTo_ ? btn('رجوع', () => backTo?.(), 'back sm') : null, h('h1', '', t), sub != null ? typeof sub === 'number' ? h('p', 'coins coin', String(sub)) : h('p', '', sub) : null); let backTo_ = true;
+// The menu background is built after the menu itself is on screen, and survives trips to the garage.
+let att = null, attT = 0, lastTrack;
+function setShow(o) { clearTimeout(attT); attT = 0; const s = stage.show; if (s && s !== o && s !== podium && s !== att) s.end(); if (att && o !== podium && o !== att) { att.end(); att = null; } stage.show = o; }
+const attract = () => { audio.music('menu'); if (att) { if (stage.show !== att) setShow(att); return; } if (attT) return; setShow(null); attT = setTimeout(() => { attT = 0; setShow(att = new Attract(stage, lastTrack)); }, 60); };
+const showPodium = () => { podium ||= new Podium(stage); setShow(podium); };
+
+// ---------------- main menu ----------------
+function menu() {
+  race = null; cup = null; attract(); const m = (t, d, fn, c = '') => { const b = btn('', fn, 'mi ' + c); b.append(h('b', '', t), h('span', '', d)); return b; };
+  const on = m('أونلاين', 'اعمل روم والعب مع صحابك من أي مكان', online, 'hot'); on.dataset.first = 1;
+  show('menu', null, h('div', 'logo', h('strong', '', 'زوبعة'), h('em', '', 'كارت')), h('nav', '', on,
+    m('سباق سريع', 'إنت ضد سبع عربيات', () => pickRacer(1, l => pickTrack('quick', l))), m('كأس الزوابع', 'خمس مابات بمجموع نقط', () => pickRacer(1, l => pickTrack('cup', l))), m('شاشة مقسومة', 'من لاعبين لأربعة على جهاز واحد', split),
+    m('ضد الساعة', 'سابق شبحك واكسر رقمك', () => pickRacer(1, l => pickTrack('trial', l))), m('تدريب', 'لف براحتك واتعلم الدرفت', () => pickRacer(1, l => pickTrack('practice', l)))),
+    h('footer', '', btn('الجراج', garage, 'sm'), btn('المتصدرين', boards, 'sm'), btn('الإعدادات', () => settings(menu), 'sm'), app ? btn('خروج', () => app.quit(), 'sm') : null, h('span', 'coins coin', String(P.coins))));
+}
+
+// ---------------- racer / garage ----------------
+function pickRacer(n, done, o = {}) {
+  showPodium(); const looks = P.looks; let i = 0;
+  const draw = first => {
+    const L = looks[i], c = CHARS[L.char], st = stats(L.char, L.kart), bar = (l, v) => h('div', 'stat', h('span', '', l), h('i', '', Object.assign(h('u'), { style: `width:${Math.max(8, Math.min(100, v))}%` })));
+    const set = (k, v) => { L[k] = v; save(); draw(); }; podium.set(L);
+    const grid = h('div', 'chars', CHARS.map((q, j) => { const b = h('button', j === L.char ? 'on' : '', face(j), q.name); b.onclick = () => { audio.play('move'); set('char', j); }; b.dataset.k = 'c' + j; return b; }));
+    const shelf = (kind, key, items) => h('div', 'shelf ' + kind, items.map((it, j) => { const own = P[kind].includes(j), b = h('button', (L[key] === j ? 'on ' : '') + (own ? '' : 'lock'), it, own ? null : h('small', 'coin', String(COST[kind](j)))); b.dataset.k = kind + j; b.onclick = () => { if (own) { audio.play('move'); return set(key, j); } const cost = COST[kind](j); if (P.coins < cost) { audio.play('backfire'); return toast(`محتاج ${cost - P.coins} عملة كمان. اكسبها من السباقات.`); } P.coins -= cost; P[kind].push(j); audio.play('win'); set(key, j); }; return b; }));
+    const next = btn(o.garage ? 'تمام' : i < n - 1 ? 'اللاعب اللي بعده' : 'يلا', () => { if (i < n - 1) { i++; draw(true); } else done(looks.slice(0, n)); }, 'hot go'), keep = document.activeElement?.dataset?.k;
+    if (first) next.dataset.first = 1;
+    show('racer', () => { if (i) { i--; draw(true); } else (o.back || menu)(); }, head(n > 1 ? `لاعب ${i + 1}: اختار` : o.garage ? 'الجراج' : 'اختار متسابقك', P.coins),
+      h('section', 'panel', grid, h('div', 'bio', h('h2', '', c.name), h('p', '', c.desc)), bar('سرعة', 50 + st.speed * 28), bar('تسارع', 50 + st.accel * 8), bar('لف', 50 + st.turn * 220), h('h3', '', 'العربية'), shelf('karts', 'kart', KARTS.map(k => k.name)), h('h3', '', 'اللون'), shelf('paints', 'paint', PAINTS.map(p => Object.assign(h('i'), { style: `background:#${p.toString(16).padStart(6, '0')}` }))), h('h3', '', 'الطاقية'), shelf('hats', 'hat', HATS), next));
+    if (keep) ui.querySelector(`[data-k="${keep}"]`)?.focus();
+  }; draw(true);
+}
+const garage = () => pickRacer(1, menu, { garage: true });
+
+// ---------------- track select ----------------
+const maps = TRACKS.map(d => { const p = buildPath(d), c = document.createElement('canvas'), W = c.width = 200, H = c.height = 130, b = p.bounds, k = Math.min((W - 28) / (b.maxx - b.minx), (H - 28) / (b.maxz - b.minz)), g = c.getContext('2d'); g.lineJoin = 'round'; for (const [s, w] of [['#1b1030', 14], [{ oasis: '#ffb703', souq: '#c77dff', harbor: '#4cc9f0', snow: '#f1faff', sweets: '#ff8fc0' }[d.theme], 8]]) { g.beginPath(); for (let i = 0; i < p.n; i += 4) g.lineTo(W / 2 - (p.x[i] - (b.minx + b.maxx) / 2) * k, H / 2 - (p.z[i] - (b.minz + b.maxz) / 2) * k); g.closePath(); g.strokeStyle = s; g.lineWidth = w; g.stroke(); } return c.toDataURL(); });
+const card = (i, on, fn) => { const d = TRACKS[i], b = h('button', 'card ' + d.theme + (on ? ' on' : ''), h('div', 'pic', Object.assign(h('img'), { src: `img/${d.theme}.jpg`, alt: '' }), Object.assign(h('img', 'mapi'), { src: maps[i], alt: '' })), h('b', '', d.name), h('span', '', d.desc), h('small', '', '★'.repeat(d.stars) + '☆'.repeat(3 - d.stars))); b.onclick = () => { audio.unlock(); audio.play('ok'); fn(i); }; return b; };
+const opt = load('opts', { laps: 3, bots: 7, diff: 1, cls: 1 });
+function pickTrack(mode, looks, srcs) {
+  attract(); const o = opt, sv = () => localStorage.setItem('zk.opts', JSON.stringify(o)), solo = mode === 'trial' || mode === 'practice', n = looks.length, go = i => { if (mode === 'cup') { cup = { i: 0, pts: {}, looks, srcs }; launch('cup', 0, looks, srcs); } else launch(mode, i, looks, srcs); };
+  const O = [labelled('السرعة', choice(CLASSES.map((c, i) => [i, c.name]), o.cls, v => { o.cls = v; sv(); if (mode === 'trial') pickTrack(mode, looks, srcs); }))]; if (!solo) O.push(labelled('الصعوبة', choice([[0, 'سهل'], [1, 'متوسط'], [2, 'صعب']], o.diff, v => { o.diff = v; sv(); }))); if (!solo) O.push(labelled('اللفات', choice([[1, '1'], [2, '2'], [3, '3'], [5, '5']], o.laps, v => { o.laps = v; sv(); }))); if (mode === 'split') O.push(labelled('عربيات الكمبيوتر', choice([[0, '0'], [2, '2'], [4, '4'], [8 - n, String(8 - n)]].filter((a, i, l) => l.findIndex(b => b[0] === a[0]) === i), Math.min(o.sbots ?? 2, 8 - n), v => { o.sbots = v; sv(); })));
+  const cards = mode === 'cup' ? h('div', 'cards cup', TRACKS.map((_, i) => { const c = card(i, false, () => {}); c.disabled = true; return c; })) : h('div', 'cards', TRACKS.map((d, i) => { const c = card(i, false, go), r = P.trial[d.id + '-' + o.cls]; if (mode === 'trial') c.append(h('small', '', 'رقمك ' + fmt(r?.time))); return c; }));
+  show('track', () => mode === 'split' ? split() : pickRacer(1, l => pickTrack(mode, l)), head({ cup: 'كأس الزوابع', trial: 'ضد الساعة', practice: 'تدريب' }[mode] || 'اختار الماب'), h('div', 'opts', O), cards, mode === 'cup' ? btn('ابدأ الكأس', () => go(0), 'hot go') : null);
+}
+
+// ---------------- split screen ----------------
+let srcSel = null;
+function split() {
+  attract(); const list = () => [...S.keys.map((_, i) => ({ id: 'k' + i, l: `كيبورد ${i + 1}` })), ...pads().map(p => ({ id: 'p' + p.index, l: `دراع ${p.index + 1}` }))], n = srcSel?.length || 2; srcSel ||= ['k0', pads()[0] ? 'p' + pads()[0].index : 'k1'];
+  const names = m => ['left', 'right', 'gas', 'brake', 'hop', 'turbo', 'item'].map(a => keyName(m[a])).join('  '), av = list();
+  const fix = k => { srcSel = Array.from({ length: k }, (_, i) => srcSel[i] || av.map(a => a.id).find(a => !srcSel.includes(a)) || 'k' + i); for (let i = 0; i < k; i++) if (srcSel.indexOf(srcSel[i]) < i) srcSel[i] = av.map(a => a.id).find(a => !srcSel.includes(a)); };
+  show('split', menu, head('شاشة مقسومة', 'كل لاعب يختار الكيبورد أو الدراع بتاعه'), h('section', 'panel', labelled('عدد اللاعبين', choice([[2, '2'], [3, '3'], [4, '4']], n, v => { fix(v); split(); })),
+    srcSel.map((s, i) => labelled(`لاعب ${i + 1}`, choice(av.map(a => [a.id, a.l]), s, v => { const j = srcSel.indexOf(v); if (j >= 0) srcSel[j] = srcSel[i]; srcSel[i] = v; split(); }), h('small', '', s[0] === 'k' ? names(S.keys[+s[1]]) : 'زراير الدراع من الإعدادات'))), h('small', '', 'وصّلت دراع ومش ظاهر؟ دوس أي زرار فيه.'), btn('كمّل', () => pickRacer(srcSel.length, l => pickTrack('split', l, srcSel.map((s, i) => s[0] === 'k' ? { keys: [S.keys[+s[1]]], pad: null, padMap: S.pads[i] } : { keys: [], pad: +s[1], padMap: S.pads[i] })), { back: split }), 'hot go')));
+}
+addEventListener('gamepadconnected', () => { toast('الدراع اتوصل'); if (screen === 'split') split(); }); addEventListener('gamepaddisconnected', () => { toast('الدراع اتفصل'); if (race && !race.netRace) pause(); });
+const soloSrc = () => ({ keys: [S.keys[0], { ...S.keys[1], hop: 'none', turbo: 'none', item: 'none', back: 'none' }], pad: pads()[0]?.index ?? null, padMap: S.pads[0] });
+
+// ---------------- offline races ----------------
+function launch(mode, track, looks, srcs) {
+  setShow(null); lastTrack = track; document.getElementById('hud').hidden = false;      // clear the previous race before the new one draws its HUD
+  const n = looks.length, solo = mode === 'trial' || mode === 'practice', bots = solo ? 0 : mode === 'split' ? Math.min(opt.sbots ?? 2, 8 - n) : 7, used = new Set(looks.map(l => l.char)), free = CHARS.map((_, i) => i).filter(i => !used.has(i)), seats = [];
+  for (let i = 0; i < bots; i++) { const c = free.length ? free.shift() : i % 8; seats.push({ char: c, kart: (c + track) % 4, paint: (c * 3 + 1) % PAINTS.length, hat: 0, name: CHARS[c].name, bot: true }); } looks.forEach((l, i) => seats.push({ ...l, name: n > 1 ? 'لاعب ' + (i + 1) : P.name || CHARS[l.char].name, me: i }));
+  const grid = seats.map((s, kid) => ({ ...s, kid })), key = TRACKS[track].id + '-' + opt.cls, w = new World(TRACKS[track], grid, { seed: Date.now() & 0x7fffffff, laps: mode === 'practice' ? 999 : mode === 'trial' ? 3 : opt.laps, diff: opt.diff, cls: opt.cls, items: !solo });
+  if (mode === 'trial') { const k = w.karts[0]; k.item = 'chili3'; k.itemN = 3; }
+  const again = () => launch(mode, track, looks, srcs); go(new Race(stage, { world: w, mode, ghost: mode === 'trial' ? P.trial[key] : null, views: grid.filter(g => !g.bot).map(g => ({ kid: g.kid, src: srcs?.[g.me] || soloSrc() })), onDone: (list, r) => results(mode, track, list, r, key, looks, srcs), again }));
+}
+function go(r) { race = r; ui.hidden = true; ui.replaceChildren(); screen = 'race'; document.activeElement?.blur(); setShow(r); }
+function table(list, cols) { return h('ol', 'table', list.map((e, i) => { const li = h('li', e.me ? 'me' : '', h('b', '', String(i + 1)), h('span', '', e.char != null ? face(e.char) : null, e.name), ...cols(e, i).map(c => h('em', '', c))); li.style.animationDelay = i * 60 + 'ms'; return li; })); }
+function reward(place, solo) { const c = solo ? 10 : [50, 35, 25][place - 1] || 15; P.coins += c; P.races++; if (place === 1 && !solo) P.wins++; save(); return c; }
+function results(mode, track, list, r, key, looks, srcs) {
+  document.getElementById('hud').hidden = true; audio.setEngines(0); audio.music('menu'); if (mode !== 'trial') { showPodium(); podium.trio(list); } const place = list.findIndex(e => e.me) + 1, exit = () => { document.getElementById('hud').hidden = false; menu(); };
+  if (mode === 'trial') { const t = list[0].time, old = P.trial[key], rec = !old || t < old.time; if (rec) P.trial[key] = { time: t, best: list[0].best, data: r.rec, look: looks[0] }; const c = reward(1, true); return show('results', exit, h('section', 'panel', h('h1', '', rec ? 'رقم جديد!' : fmt(t)), h('p', '', `الوقت ${fmt(t)}  ·  أحسن لفة ${fmt(list[0].best)}${old ? '  ·  القديم ' + fmt(old.time) : ''}`), h('p', 'coins coin', `+${c}`), btn('تاني', () => { document.getElementById('hud').hidden = false; r.again(); }, 'hot'), btn('القائمة', exit))); }
+  const c = reward(place), cols = [];
+  if (mode === 'cup') {
+    list.forEach((e, i) => { cup.pts[e.kid] = (cup.pts[e.kid] || 0) + PTS[i]; }); const tot = [...list].sort((a, b) => cup.pts[b.kid] - cup.pts[a.kid]), last = cup.i === TRACKS.length - 1, win = tot.findIndex(e => e.me) + 1; if (last) { const b = [150, 90, 60][win - 1] || 20; P.coins += b; save(); audio.play(win <= 3 ? 'win' : 'lose'); }
+    return show('results', exit, h('section', 'panel', h('h1', '', last ? win === 1 ? 'الكأس بتاعك!' : `المركز ${win} في الكأس` : `${TRACKS[track].name}: المركز ${place}`), table(tot, e => [`+${PTS[list.indexOf(e)]}`, `${cup.pts[e.kid]} نقطة`]), h('p', 'coins coin', `+${c}`), last ? btn('القائمة', exit, 'hot') : btn(`اللي بعده: ${TRACKS[track + 1].name}`, () => { document.getElementById('hud').hidden = false; cup.i++; launch('cup', cup.i, looks, srcs); }, 'hot')));
+  }
+  show('results', exit, h('section', 'panel', h('h1', '', place === 1 ? 'المركز الأول!' : `المركز ${place}`), table(list, e => [fmt(e.time), 'لفة ' + fmt(e.best)]), h('p', 'coins coin', `+${c}`), row(btn('تاني', () => { document.getElementById('hud').hidden = false; r.again(); }, 'hot'), btn('ماب تاني', () => { document.getElementById('hud').hidden = false; pickTrack(mode, looks, srcs); }), btn('القائمة', exit))));
+}
+function pause() {
+  if (!race || !ui.hidden) return; const net_ = race.netRace; race.paused = true; const resume = () => { race.paused = false; ui.hidden = true; ui.replaceChildren(); screen = 'race'; document.activeElement?.blur(); keys.clear(); };
+  show('pause', resume, h('section', 'panel', h('h1', '', net_ ? 'السباق مستمر' : 'وقفة'), btn('كمّل', resume, 'hot'), net_ ? null : btn('من الأول', () => race.again()), btn('الإعدادات', () => settings(() => { ui.hidden = true; pause(); })), btn(net_ ? 'اخرج من الروم' : 'القائمة', () => { if (net_) { net.send({ t: 'leave' }); room = null; seat = null; race = null; online(); } else menu(); }, 'back')));
+}
+
+// ---------------- settings ----------------
+let tab = 'video', pl = 0, dev = 'keys';
+function settings(back = menu) {
+  const re = () => settings(back), ch = (k, o) => choice(o, S[k], v => { S[k] = v; save(); apply(); }), yn = [[false, 'لأ'], [true, 'أيوه']], slide = k => { const e = Object.assign(h('input'), { type: 'range', min: 0, max: 1, step: 0.05, value: S[k] }); e.oninput = () => { S[k] = +e.value; audio.unlock(); apply(); save(); if (k === 'sfx') audio.play('move'); }; return e; }; let body;
+  if (tab === 'video') body = [labelled('الجودة', ch('quality', [[0, 'خفيف'], [1, 'متوسط'], [2, 'عالي']])), labelled('الدقة', ch('scale', [[0.5, '50%'], [0.75, '75%'], [1, '100%']])), labelled('شكل زمان (بكسل)', ch('retro', yn)), labelled('حد الفريمات', ch('cap', [[30, '30'], [60, '60'], [0, 'من غير']])), app ? labelled('VSync (بيتطبق بعد إعادة التشغيل)', choice(yn, S.vsync, v => { S.vsync = v; save(); app.vsync(v); })) : null, labelled('ملء الشاشة', choice(yn, !!document.fullscreenElement, v => { v ? document.documentElement.requestFullscreen() : document.exitFullscreen(); })), labelled('اعرض الفريمات', ch('showFps', yn)), h('small', '', 'الجودة بتتطبق من السباق اللي بعده.')];
+  if (tab === 'audio') body = [labelled('المؤثرات', slide('sfx')), labelled('المزيكا', slide('music'))];
+  if (tab === 'controls') { const map = dev === 'keys' ? S.keys[pl] : S.pads[pl], nm = dev === 'keys' ? keyName : padName;
+    body = [labelled('اللاعب', choice([0, 1, 2, 3].map(i => [i, String(i + 1)]), pl, v => { pl = v; re(); })), labelled('الجهاز', choice([['keys', 'كيبورد'], ['pads', 'دراع']], dev, v => { dev = v; re(); })), h('div', 'binds', ACTIONS.map(([a, l]) => { const b = h('button', 'bind', h('span', '', l), h('kbd', '', nm(map[a]))); b.onclick = () => capture(b, a); return b; })), h('small', '', dev === 'pads' ? `الدراعات الموصلة: ${pads().map(p => p.id.split('(')[0].trim()).join('، ') || 'مفيش. وصّل الدراع ودوس أي زرار'}. الستيك الشمال بيلف دايمًا، وL2/R2 فرامل وبنزين.` : 'دوس على أي زرار عشان تغيّره. Esc بيوقف اللعبة.'), btn('رجّع الأصلي', () => { if (dev === 'keys') S.keys[pl] = { ...DEF_KEYS[pl] }; else S.pads[pl] = { ...DEF_PAD }; save(); re(); }, 'sm')]; }
+  const capture = (b, a) => { b.lastChild.textContent = '…'; b.classList.add('wait'); capturing = true; let id; const end = () => { capturing = false; removeEventListener('keydown', kd, true); clearInterval(id); re(); }; const set = v => { const t = dev === 'keys' ? S.keys : S.pads, m = { ...t[pl] }, o = Object.keys(m).find(k => m[k] === v); if (o) m[o] = m[a]; m[a] = v; t[pl] = m; save(); end(); };
+    const kd = e => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code === 'Escape') return end(); if (dev === 'keys') set(e.code); }; addEventListener('keydown', kd, true); let armed = false; id = setInterval(() => { if (dev !== 'pads') return; const d = pads().map(p => p.buttons.findIndex(q => q.pressed)).find(i => i >= 0); if (d === undefined) armed = true; else if (armed) set(d); }, 30); };
+  show('settings', back, head('الإعدادات'), choice([['video', 'الصورة'], ['audio', 'الصوت'], ['controls', 'التحكم']], tab, v => { tab = v; re(); }), h('section', 'panel', body));
+}
+let capturing = false;
+
+// ---------------- online ----------------
+const net = new Net(); let me = null, room = null, pid = 0, seat = null, pass = '', friendsL = [], chat = [], wantBoards = null;
+const ERR = { no_room: 'مفيش روم بالرقم ده', bad_pass: 'الباسورد غلط', full: 'الروم كامل', racing: 'السباق شغال، استنى يخلص', not_ready: 'لسه فيه حد مش جاهز', bad_name: 'الاسم من 3 لـ14 حرف أو رقم أو _', weak_pass: 'الباسورد أقل حاجة 8 حروف', name_taken: 'الاسم ده محجوز', bad_login: 'الاسم أو الباسورد غلط', slow_down: 'محاولات كتير، استنى دقيقة', no_player: 'مفيش لاعب بالرقم ده', full_server: 'السيرفر زحمة، جرب بعد شوية' };
+const srv = () => S.server || SERVER || location.origin, wsUrl = () => srv().replace(/\/+$/, '').replace(/^http/, 'ws') + '/ws', token = () => localStorage.getItem('zk.token.' + srv()), look = () => P.looks[0], isLocal = () => /localhost|127\.0\.0\.1/.test(srv());
+async function ensure() { if (net.up) return true; try { await net.connect(wsUrl()); if (token()) net.send({ t: 'resume', token: token() }); return true; } catch { return false; } }
+async function online() {
+  attract(); if (!net.up) { show('online', menu, head('أونلاين'), h('section', 'panel', h('p', '', 'بنتصل بالسيرفر…'))); if (!(await ensure())) { if (screen !== 'online') return; return show('online', menu, head('أونلاين'), h('section', 'panel', h('h2', '', 'السيرفر مش بيرد'), h('p', '', srv()), btn('جرب تاني', online, 'hot'), serverBox())); } if (screen !== 'online') return; }
+  if (room) return lobby(); net.send({ t: 'friends' }); const q = new URLSearchParams(location.hash.slice(1)), id = field('رقم الروم', q.get('room') || '', { maxLength: 5, className: 'code', dir: 'ltr' }), pw = field('الباسورد', '', { dir: 'ltr' }), np = field('باسورد الروم', pass || Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''), { dir: 'ltr' }), nm = field('اسمك', P.name, { maxLength: 14 }); nm.oninput = () => { P.name = nm.value; save(); };
+  const base = () => ({ name: P.name, ...look() }), join = () => { pass = pw.value; net.send({ t: 'join', id: id.value, pass: pw.value, ...base() }); }; id.onkeydown = pw.onkeydown = e => { if (e.key === 'Enter') join(); };
+  show('online', () => { net.close(); me = null; menu(); }, head('أونلاين', isLocal() ? 'متصل بسيرفر على جهازك' : 'متصل'), isLocal() ? h('p', 'warn', 'السيرفر ده على جهازك إنت، فصحابك من شبكة تانية مش هيشوفوه. شوف «السيرفر» تحت.') : null, h('div', 'cols',
+    h('section', 'panel', h('h2', '', 'العب دلوقتي'), me ? h('p', '', `أهلًا ${me.name}`) : labelled('اسمك', nm), btn('مباراة سريعة', () => net.send({ t: 'quick', ...base() }), 'hot'), btn('غيّر المتسابق', () => pickRacer(1, online, { garage: true, back: online })), h('h2', '', 'ادخل روم'), row(id, pw), btn('ادخل', join), h('h2', '', 'اعمل روم'), row(np, btn('اعمل روم', () => { pass = np.value; net.send({ t: 'create', pass, opts: { bots: 4 }, ...base() }); }))),
+    h('section', 'panel', account()), h('section', 'panel', serverBox())));
+}
+function account() {
+  if (me) { const id = field('ZK-XXXXXX', '', { maxLength: 9, dir: 'ltr' }), s = me.stats; return [h('h2', '', me.name), h('p', '', 'رقمك ', h('kbd', '', me.id)), h('p', '', `${s.races} سباق  ·  ${s.wins} فوز  ·  ${s.points} نقطة`), h('h2', '', 'صحابك'), h('ul', 'friends', friendsL.length ? friendsL.map(f => h('li', f.on ? 'on' : '', h('span', '', f.name), h('small', '', f.mutual ? f.on ? 'أونلاين' : 'مش موجود' : 'لسه مضافكش'), room && f.on ? btn('اعزم', () => { net.send({ t: 'invite', id: f.id }); toast('العزومة اتبعتت'); }, 'sm') : null, btn('شيل', () => net.send({ t: 'friend', id: f.id, del: true }), 'sm back'))) : h('li', '', 'ضيف صاحبك برقمه، وهو يضيفك كمان عشان تقدروا تتعازموا.')), row(id, btn('ضيف', () => net.send({ t: 'friend', id: id.value }), 'sm')), btn('خروج من الحساب', () => { net.send({ t: 'logout', token: token() }); localStorage.removeItem('zk.token.' + srv()); }, 'sm back')]; }
+  const n = field('اسم المستخدم', '', { maxLength: 14, autocomplete: 'username' }), p = field('الباسورد', '', { type: 'password', maxLength: 72, autocomplete: 'current-password' }); return [h('h2', '', 'حسابك'), h('p', '', 'الحساب بيحفظ نتايجك وصحابك. وتقدر تلعب من غيره كضيف.'), labelled('الاسم', n), labelled('الباسورد', p), row(btn('دخول', () => net.send({ t: 'login', name: n.value, pass: p.value })), btn('حساب جديد', () => net.send({ t: 'register', name: n.value, pass: p.value }))), location.protocol === 'http:' && !isLocal() ? h('small', '', 'الاتصال ده مش مشفّر، متستخدمش باسورد بتستعمله في مكان تاني.') : null];
+}
+function serverBox() {
+  const a = field('https://…', S.server, { maxLength: 120, dir: 'ltr' }), out = h('div', 'lan'); return [h('h2', '', 'السيرفر'), h('p', '', 'عشان تلعب مع حد في مدينة تانية لازم سيرفر على الإنترنت. الخطوات في ملف DEPLOY.md. حط عنوانه هنا عند كل اللاعيبة.'), row(a, btn('اتصل', () => { const v = a.value.trim(); if (v && !/^https?:\/\/[^\s/]+/.test(v)) return toast('العنوان لازم يبدأ بـ http أو https'); S.server = v.replace(/\/+$/, ''); save(); net.close(); me = null; room = null; online(); }, 'sm')),
+    app ? btn('افتح جهازي لنفس الشبكة', async () => { const u = await app.lan(); out.textContent = u.length ? 'خلي صحابك على نفس الواي فاي يكتبوا: ' + u.join('  أو  ') : 'مفيش شبكة'; }, 'sm') : null, out];
+}
+function lobby() {
+  attract(); const host = room.host === pid, mine = room.players.find(p => p.pid === pid); if (!mine) return; const o = room.opts, up = d => net.send({ t: 'opts', opts: d }), ci = field('اكتب رسالة', chat.draft || '', { maxLength: 120, className: 'chatin' }); ci.oninput = () => { chat.draft = ci.value; }; ci.onkeydown = e => { if (e.key === 'Enter' && ci.value.trim()) { chat.draft = ''; net.send({ t: 'chat', s: ci.value }); ci.value = ''; } }; const typing = document.activeElement?.classList.contains('chatin');
+  const invite = () => { const t = `زوبعة كارت\nالسيرفر: ${srv()}\nالروم: ${room.id}${room.locked ? `\nالباسورد: ${pass}` : ''}`; navigator.clipboard.writeText(t).then(() => toast('الدعوة اتنسخت، ابعتها لصاحبك'), () => toast(t)); }, ro = (l, opts, v, k) => labelled(l, host ? choice(opts, v, x => up({ [k]: x })) : h('b', '', opts.find(q => q[0] === v)?.[1] ?? String(v)));
+  show('lobby', () => { net.send({ t: 'leave' }); room = null; seat = null; chat = []; online(); }, head(room.pub ? 'مباراة عامة' : 'الروم بتاعك'), h('div', 'cols',
+    h('section', 'panel', h('div', 'ticket', h('span', '', 'رقم الروم'), h('strong', '', room.id), room.locked ? h('span', '', 'الباسورد ', h('kbd', '', pass || '؟')) : null, btn('انسخ الدعوة', invite, 'sm')), room.auto ? h('p', 'warn', `السباق هيبدأ لوحده خلال ${room.auto} ثانية`) : null, h('ul', 'players', room.players.map(p => h('li', p.ready || p.pid === room.host ? 'ready' : '', face(p.char), h('span', '', p.name + (p.pid === pid ? ' (إنت)' : '')), h('small', '', `${CHARS[p.char].name} · ${p.pts} نقطة`), h('em', '', p.pid === room.host ? 'المضيف' : p.ready ? 'جاهز' : 'لسه')))),
+      row(host ? btn('ابدأ السباق', () => net.send({ t: 'start' }), 'hot') : btn(mine.ready ? 'مش جاهز' : 'جاهز', () => net.send({ t: 'set', ready: !mine.ready }), 'hot'), btn('غيّر المتسابق', () => pickRacer(1, () => { net.send({ t: 'set', ...look() }); lobby(); }, { garage: true, back: lobby })))),
+    h('section', 'panel', h('div', 'cards mini', TRACKS.map((_, i) => { const c = card(i, i === o.track, () => up({ track: i })); c.disabled = !host; return c; })), ro('السرعة', CLASSES.map((c, i) => [i, c.name]), o.cls, 'cls'), ro('اللفات', [1, 2, 3, 5].map(i => [i, String(i)]), o.laps, 'laps'), ro('عربيات الكمبيوتر', [0, 2, 4, 7].map(i => [i, String(i)]), o.bots, 'bots'), ro('الصعوبة', [[0, 'سهل'], [1, 'متوسط'], [2, 'صعب']], o.diff, 'diff'), ro('الأسلحة', [[true, 'أيوه'], [false, 'لأ']], o.items, 'items')),
+    h('section', 'panel', h('div', 'chat', chat.map(c => h('p', '', h('b', '', c.name + ': '), c.s))), ci, me ? account().slice(3, 5) : null))); const cb = ui.querySelector('.chat'); cb.scrollTop = 1e6; if (typing) { ci.focus(); ci.setSelectionRange(99, 99); }
+}
+const inLobby = () => screen === 'lobby' || screen === 'online';
+net.on('auth', m => { me = m.user; if (m.token) { localStorage.setItem('zk.token.' + srv(), m.token); toast('أهلًا ' + me.name); } net.send({ t: 'friends' }); if (screen === 'online') online(); }).on('noauth', () => { me = null; friendsL = []; if (screen === 'online') online(); })
+  .on('err', m => { toast(ERR[m.c] || 'حصلت مشكلة'); audio.play('backfire'); if (seat && !room) { seat = null; if (race) { race = null; online(); } } }).on('joined', m => { pid = m.you; seat = { seat: m.seat, id: m.id }; chat = race ? chat : []; }).on('room', m => { const first = !room; room = m; if (m.state === 'lobby' && !race && (first || screen === 'lobby') && screen !== 'results') lobby(); })
+  .on('friends', m => { friendsL = m.list; me = m.me; if (screen === 'lobby') lobby(); else if (screen === 'online' && !['INPUT'].includes(document.activeElement?.tagName)) online_(); else if (screen === 'online') online_(true); })
+  .on('invite', m => toast(`${m.from} بيعزمك على روم ${m.id}`, ['ادخل', async () => { if (race && !race.netRace) menu(); if (!room) net.send({ t: 'join', id: m.id, name: P.name, ...look() }); }]))
+  .on('chat', m => { chat.push(m); chat.length > 60 && chat.shift(); if (screen === 'lobby') lobby(); else if (race) toast(`${m.name}: ${m.s}`); }).on('left', m => { if (race || inLobby()) toast(m.quit ? `${m.name} خرج` : `${m.name} الاتصال قطع عنده`); }).on('back', m => toast(`${m.name} رجع`))
+  .on('start', m => { audio.unlock(); setShow(null); const nr = new NetRace(net, m, pid); document.getElementById('hud').hidden = false; go(new Race(stage, { world: nr.world, net: nr, netRace: true, mode: 'online', views: [{ kid: (nr.me || nr.world.karts[0]).kid, src: soloSrc() }] })); if (nr.live) race.live(); setTimeout(() => net.send({ t: 'loaded' }), 100); })
+  .on('go', () => { if (race?.netRace) { race.net.live = true; race.live(); } }).on('st', m => { race?.netRace && race.net.state(m); }).on('ev', m => { race?.netRace && race.net.world.applyEvent(m.ev); })
+  .on('results', m => { if (!race?.netRace) return; const place = m.list.findIndex(e => e.pid === pid) + 1, c = reward(place || 8); race = null; document.getElementById('hud').hidden = true; audio.setEngines(0); audio.music('menu'); const f = () => { document.getElementById('hud').hidden = false; lobby(); }; show('results', f, h('section', 'panel', h('h1', '', place === 1 ? 'المركز الأول!' : `المركز ${place}`), table(m.list.map(e => ({ ...e, me: e.pid === pid })), e => [e.time ? fmt(e.time) : 'ماكملش', `+${e.time ? e.pts : 0}`]), h('p', 'coins coin', `+${c}`), btn('ارجع للروم', f, 'hot'))); })
+  .on('boards', m => wantBoards?.(m)).on('down', dropped);
+const online_ = keep => { const a = ui.querySelectorAll('.cols > .panel')[1]; if (a) a.replaceChildren(...account().flat().filter(Boolean)); };
+async function dropped() {
+  const s = seat; me = null; if (!room && !race?.netRace) { if (screen === 'online') online(); return; } room = null; if (!race?.netRace) { seat = null; toast('الاتصال قطع'); if (inLobby()) online(); return; }
+  race.views[0].msg('الاتصال قطع، بنحاول نرجّعك…', 1e9); race.net.live = false; for (let i = 0; i < 8 && race?.netRace; i++) { if (await ensure()) { net.send({ t: 'join', ...s }); return; } await new Promise(r => setTimeout(r, 1500)); } toast('ماقدرناش نرجع للسباق'); seat = null; if (race) { race = null; online(); }
+}
+
+// ---------------- leaderboards ----------------
+let bt = 0;
+async function boards() {
+  attract(); const local = h('section', 'panel', h('h2', '', 'أرقامك على الجهاز'), table(TRACKS.map(t => ({ name: t.name, r: P.trial[t.id + '-' + opt.cls] })), e => [fmt(e.r?.time), 'لفة ' + fmt(e.r?.best)]), h('p', '', `${P.races} سباق  ·  ${P.wins} فوز`)), on = h('section', 'panel', h('p', '', 'بنتصل…')), draw = m => { on.replaceChildren(h('h2', '', 'أحسن لفات أونلاين'), choice(TRACKS.map((t, i) => [i, t.name]), bt, v => { bt = v; ask(); }), m.best.length ? table(m.best, e => [CHARS[e.char].name, fmt(e.time)]) : h('p', '', 'لسه محدش سجل هنا. العب أونلاين بحساب وخد أول مركز.'), h('h2', '', 'أكتر نقط'), m.top.length ? table(m.top, e => [`${e.wins} فوز`, `${e.points} نقطة`]) : h('p', '', 'القايمة فاضية.')); }, ask = () => net.send({ t: 'boards', key: TRACKS[bt].id + '-' + opt.cls }); wantBoards = m => { if (screen === 'boards') draw(m); };
+  show('boards', menu, head('المتصدرين', 'سرعة ' + CLASSES[opt.cls].name), h('div', 'cols', local, on)); if (await ensure()) ask(); else on.replaceChildren(h('p', '', 'السيرفر مش بيرد دلوقتي.'));
+}
+
+// ---------------- menu navigation with arrows or a gamepad ----------------
+function nav(dx, dy) {
+  const all = [...ui.querySelectorAll('button:not(:disabled),input')].filter(e => e.offsetParent), c = document.activeElement; if (!all.includes(c)) { all[0]?.focus(); return; } const a = c.getBoundingClientRect(), ax = a.x + a.width / 2, ay = a.y + a.height / 2; let best = null, bd = 1e9;
+  for (const e of all) { if (e === c) continue; const b = e.getBoundingClientRect(), x = b.x + b.width / 2 - ax, y = b.y + b.height / 2 - ay, f = x * dx + y * dy; if (f < 4) continue; const s = Math.abs(dx ? y : x), d = f + s * 2.5; if (d < bd) { bd = d; best = e; } } if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); audio.play('move'); }
+}
+addEventListener('keydown', e => {
+  audio.unlock(); if (capturing) return; const inp = e.target.tagName === 'INPUT'; if (e.code === 'Escape') { if (race && ui.hidden) return pause(); if (!ui.hidden && backTo) { audio.play('back'); backTo(); } return; } if (ui.hidden) return;
+  const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code]; if (d && !(inp && d[0])) { e.preventDefault(); nav(...d); }
+}); addEventListener('pointerdown', audio.unlock);
+const held = {}; setInterval(() => { for (const p of pads()) { const [x, y] = stick(p), b = i => p.buttons[i]?.pressed, st = { l: x < -0.6 || b(14), r: x > 0.6 || b(15), u: y > 0.5 || b(12), d: y < -0.5 || b(13), a: b(0), b: b(1), s: b(9) }; const o = held[p.index] || {}; for (const k in st) { const t = performance.now(); if (st[k] && (!o[k] || ('lrud'.includes(k) && t > o[k]))) { o[k] = t + (o[k] ? 130 : 380); if (capturing) continue; if (ui.hidden) { if (k === 's') pause(); } else if (k === 'a') { const e = document.activeElement; if (ui.contains(e)) e.click(); else nav(0, 1); } else if (k === 'b' || (k === 's' && screen === 'pause')) backTo?.(); else if (k !== 's') nav({ l: -1, r: 1 }[k] || 0, { u: -1, d: 1 }[k] || 0); } else if (!st[k]) o[k] = 0; } held[p.index] = o; } }, 16);
+document.addEventListener('visibilitychange', () => { if (document.hidden && race && !race.netRace) pause(); });
+
+apply(); if (app) app.vsync(S.vsync); document.fonts.load('34px Lalezar', 'زوبعة').catch(() => {}).finally(() => { document.getElementById('boot').remove(); if (location.hash.includes('room=')) online(); else menu(); });
+window.__zk = { stage, get race() { return race; }, get room() { return room; }, net, P, S, launch, menu };

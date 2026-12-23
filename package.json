@@ -1,0 +1,29 @@
+{
+  "name": "zawbaa-kart",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "app": "electron .",
+    "test": "node test/sim.js && node test/net.js",
+    "shots": "electron test/shots.cjs",
+    "build": "node build.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@fontsource/cairo": "^5.3.1",
+    "@fontsource/lalezar": "^5.3.1",
+    "electron": "^45.8.2",
+    "three": "^0.188.0"
+  },
+  "main": "app/main.cjs",
+  "productName": "Zawbaa Kart",
+  "description": "Original low-poly online kart racer"
+}
