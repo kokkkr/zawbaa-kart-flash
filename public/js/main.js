@@ -2,6 +2,7 @@
 import { World, CHARS, KARTS, CLASSES, stats } from './world.js';
 import { TRACKS, buildPath } from './tracks.js';
 import { PAINTS, HATS } from './models.js';
+import { preload } from './scene.js';
 import { Stage, Attract, Podium, Race, h, fmt, face } from './game.js';
 import { Net, NetRace } from './net.js';
 import * as audio from './audio.js';
@@ -29,7 +30,7 @@ const head = (t, sub) => h('header', '', backTo_ ? btn('رجوع', () => backTo?
 // The menu background is built after the menu itself is on screen, and survives trips to the garage.
 let att = null, attT = 0, lastTrack;
 function setShow(o) { clearTimeout(attT); attT = 0; const s = stage.show; if (s && s !== o && s !== podium && s !== att) s.end(); if (att && o !== podium && o !== att) { att.end(); att = null; } stage.show = o; }
-const attract = () => { audio.music('menu'); if (att) { if (stage.show !== att) setShow(att); return; } if (attT) return; setShow(null); attT = setTimeout(() => { attT = 0; setShow(att = new Attract(stage, lastTrack)); }, 60); };
+const attract = () => { audio.music('menu'); if (att) { if (stage.show !== att) setShow(att); return; } if (attT) return; setShow(null); attT = setTimeout(() => { attT = 0; const a = new Attract(stage, lastTrack), id = attT = -1; stage.r.compileAsync(a.rs.scene, a.cam).catch(() => {}).then(() => { if (attT !== id) return a.end(); attT = 0; setShow(att = a); for (const d of TRACKS) preload(d.theme); }); }, 60); };
 const showPodium = () => { podium ||= new Podium(stage); setShow(podium); };
 
 // ---------------- main menu ----------------

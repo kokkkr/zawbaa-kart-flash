@@ -2,3 +2,5 @@ node_modules/
 dist/
 server/data/
 /shots/
+__pycache__/
+.tmp/

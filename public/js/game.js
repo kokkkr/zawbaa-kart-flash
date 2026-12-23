@@ -14,13 +14,15 @@ const hex = c => '#' + c.toString(16).padStart(6, '0');
 /** Baked portrait of a racer on a disc in their own colour. */
 export const face = (char, cls = '') => { const e = h('span', 'face ' + cls), i = h('img'); i.src = `img/face-${char}.webp`; i.alt = ''; e.style.setProperty('--c', hex(CHARS[char].color)); e.style.setProperty('--a', hex(CHARS[char].accent)); e.append(i); return e; };
 
+const ICON = { chili3: 'chili', honey: 'jar' }, icons = {}; export const icon = id => { const n = ICON[id] || id; if (!icons[n]) { icons[n] = new Image(); icons[n].src = `img/item-${n}.webp`; } const i = icons[n].cloneNode(); i.alt = ''; return i; };
+
 export class Stage {
   constructor(canvas) {
-    this.r = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); this.r.shadowMap.type = T.PCFShadowMap; this.r.setScissorTest(true); this.r.autoClear = false;
+    this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.r.shadowMap.type = T.PCFShadowMap; this.r.toneMapping = T.NeutralToneMapping; this.r.toneMappingExposure = 1.08; this.r.setScissorTest(true); this.r.autoClear = false;
     this.show = null; this.last = 0; this.fps = 60; this.frames = 0; this.fpsT = 0; this.cap = 0; this.ms = 0;
     addEventListener('resize', () => this.size()); const loop = now => { requestAnimationFrame(loop); this.frame(now); }; requestAnimationFrame(loop);
   }
-  config({ quality, scale, retro, cap }) { this.dyn = 1; this.quality = quality; this.scale = scale; this.retro = retro; this.cap = cap; this.r.shadowMap.enabled = quality === 2; this.size(); }
+  config({ quality, scale, retro, cap }) { this.dyn = 1; this.quality = quality; this.scale = scale; this.retro = retro; this.cap = cap; this.r.shadowMap.enabled = quality > 0; this.size(); }
   size() {
     const w = innerWidth, H = innerHeight, k = this.retro ? 270 / H : this.dyn * this.scale * Math.min(devicePixelRatio, this.quality === 2 ? 1.5 : 1); this.r.setPixelRatio(1); this.w = Math.max(2, Math.round(w * k)); this.h = Math.max(2, Math.round(H * k)); this.r.setSize(this.w, this.h, false); this.r.domElement.style.imageRendering = this.retro ? 'pixelated' : 'auto';
   }
@@ -72,11 +74,11 @@ const TIPS = ['دوس بنزين وامشي في الطريق. الأسهم ال
 export class Race {
   /** o: {world, views:[{kid, src}], net, mode, ghost, onDone, onPause} */
   constructor(stage, o) {
-    Object.assign(this, o); this.s = stage; this.w = o.world; this.rs = new RaceScene(this.w, stage.quality); this.acc = 0; this.paused = false; this.doneT = 0; this.over = false; this.fc = 0; this.rec = [];
+    Object.assign(this, o); this.s = stage; this.w = o.world; this.rs = new RaceScene(this.w, stage.quality, o.views.length); this.acc = 0; this.paused = false; this.doneT = 0; this.over = false; this.fc = 0; this.rec = [];
     this.root = document.getElementById('hud'); this.root.replaceChildren(); this.root.className = 'n' + this.views.length; document.body.classList.add('racing');
     this.views.forEach((v, i) => { v.k = this.w.byId(v.kid); v.k.view = true; v.cam = new T.PerspectiveCamera(66, 1, 0.3, 900); v.yaw = v.k.yaw; v.box = LAYOUT[this.views.length][i]; v.pos = new T.Vector3(v.k.x, v.k.y, v.k.z); v.sh = 0; this.hud(v); });
     this.w.karts.forEach((k, i) => { if (k.pid && !this.views.some(v => v.k === k)) this.rs.tag(this.rs.karts[i], k.name); });
-    this.map(); if (o.ghost) { this.gk = { ...this.w.karts[0], ...o.ghost.look, kid: 99, bot: false, view: false, L: { slope: 0 }, spin: 0, shield: 0, hide: 0, drift: 0, boostT: 0, ex: 0, ey: 0, ez: 0, eyaw: 0 }; this.gv = this.rs.addKart(this.gk); const m = this.rs.keep(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.35 })); this.gv.root.traverse(q => { if (q.isMesh && q !== this.gv.dome && q !== this.gv.flame) q.material = m; }); }
+    for (const id of Object.keys(ITEMS)) icon(id); this.map(); if (o.ghost) { this.gk = { ...this.w.karts[0], ...o.ghost.look, kid: 99, bot: false, view: false, L: { slope: 0 }, spin: 0, shield: 0, hide: 0, drift: 0, boostT: 0, ex: 0, ey: 0, ez: 0, eyaw: 0 }; this.gv = this.rs.addKart(this.gk); const m = this.rs.keep(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.35 })); this.gv.root.traverse(q => { if (q.isMesh && q !== this.gv.dome && q !== this.gv.flame) q.material = m; }); }
     audio.setEngines(this.views.length); audio.music(this.w.def.theme); clearLatch(); if (o.mode === 'practice') this.tipT = 6;
     if (o.net) this.wait = this.views[0].msg('مستنيين باقي اللاعيبة…', 1e9);
   }
@@ -86,7 +88,7 @@ export class Race {
     const place = h('div', 'place', el.pos, el.of); const all = this.w.karts, solo = all.length < 2; if (solo) place.hidden = true; v.span = Math.min(all.length, this.views.length > 1 ? 4 : 8);
     // standings: one portrait per racer, sliding to its place
     v.rows = solo ? [] : all.map(k => { const n = h('b'), e = h('div', 'st' + (k === v.k ? ' me' : k.pid ? ' human' : ''), n, face(k.char)); return { k, n, e, at: -1 }; }); el.stand = h('div', 'stand', v.rows.map(r => r.e));
-    d.append(el.sand, el.stand, place, h('div', 'info', el.lap, el.time), h('div', 'dates', h('i'), el.dates), el.item, h('div', 'dash', el.spd, el.meter), el.lights, el.big, el.msg, el.wrong, el.rev); this.root.append(d); v.div = d;
+    d.append(el.sand, el.stand, place, h('div', 'info', el.lap, el.time), h('div', 'dates', icon('date'), el.dates), el.item, h('div', 'dash', el.spd, el.meter), el.lights, el.big, el.msg, el.wrong, el.rev); this.root.append(d); v.div = d;
     v.msg = (t, s = 1.8) => { el.msg.textContent = t; el.msg.classList.remove('in'); void el.msg.offsetWidth; el.msg.classList.add('in'); v.msgT = s; return true; };
   }
   map() {
@@ -124,7 +126,7 @@ export class Race {
     if (v.rank !== k.rank) { const up = v.rank > k.rank; v.rank = k.rank; set(e.pos, String(k.rank)); e.pos.dataset.r = k.rank; e.pos.classList.remove('up', 'down'); if (k.tick > START + 60) { void e.pos.offsetWidth; e.pos.classList.add(up ? 'up' : 'down'); } }
     const from = Math.max(1, Math.min(k.rank - 1, v.rows.length - v.span + 1));
     for (const r of v.rows) { const at = r.k.rank - from, st = (r.k.finish ? 1 : 0) + (r.k.spin > 0 ? 2 : 0); if (r.at !== at || r.from !== from) { r.at = at; r.from = from; const vis = at >= 0 && at < v.span; r.e.style.transform = `translateY(${Math.max(-1, Math.min(v.span, at)) * 100}%)`; r.e.style.opacity = vis ? 1 : 0; r.n.textContent = r.k.rank; r.n.dataset.r = r.k.rank; } if (r.st !== st) { r.st = st; r.e.classList.toggle('done', !!(st & 1)); r.e.classList.toggle('ouch', !!(st & 2)); } } set(e.lap, w.laps > 99 ? `لفة ${k.lap + 1}` : `لفة ${Math.min(w.laps, k.lap + 1)} / ${w.laps}`); set(e.time, fmt(k.finish || w.clock(k)) === '--:--.--' ? '0:00.00' : fmt(k.finish || w.clock(k))); set(e.dates, k.dates + (k.dates >= 10 ? ' ★' : '')); set(e.spd, String(Math.round(Math.abs(k.v) * 3)));
-    const ids = Object.keys(ITEMS), ic = k.roll > 0 ? ITEMS[ids[Math.floor(this.fc / 4) % ids.length]].icon : k.item ? ITEMS[k.item].icon : ''; set(e.icon, ic); set(e.itemN, !k.roll && k.item && k.itemN > 1 ? String(k.itemN) : ''); e.item.classList.toggle('on', !!ic); e.item.classList.toggle('pow', k.dates >= 10 && !!k.item);
+    const ids = Object.keys(ITEMS), ic = k.roll > 0 ? ids[Math.floor(this.fc / 5) % ids.length] : k.item || ''; if (e.ic !== ic) { e.ic = ic; e.icon.replaceChildren(...(ic ? [icon(ic)] : [])); if (ic && !k.roll) { e.item.classList.remove('land'); void e.item.offsetWidth; e.item.classList.add('land'); } } e.item.classList.toggle('roll', k.roll > 0); set(e.itemN, !k.roll && k.item && k.itemN > 1 ? String(k.itemN) : ''); e.item.classList.toggle('on', !!ic); e.item.classList.toggle('pow', k.dates >= 10 && !!k.item);
     e.meter.classList.toggle('on', !!k.drift); e.meter.classList.toggle('hot', k.meter >= 0.5); e.meter.dataset.c = k.chain; e.fill.style.transform = `scaleX(${k.lock ? 0 : k.meter})`; e.wrong.hidden = k.wrong < 0.8; e.sand.hidden = !(w.sandT > 0 && w.sandBy !== k.kid && !k.finish);
     const cd = k.tick < START; e.rev.hidden = !cd || !!this.wait; if (cd) e.rev.children[1].style.transform = `scaleX(${k.rev})`; if (v.msgT > 0 && (v.msgT -= dt) <= 0) e.msg.textContent = '';
     if (v.bigT > 0 && (v.bigT -= dt) <= 0) e.big.textContent = '';
@@ -145,9 +147,9 @@ export class Race {
       }
       if (T1 === 'hit' && e.by >= 0 && e.by !== k.kid) { const b = this.views.find(q => q.k.kid === e.by); if (b) b.msg(`صبت ${k.name}!`, 1.3); }
       if ((T1 === 'use' || T1 === 'shot' || T1 === 'sand') && near(k)) audio.play({ chili: 'boost', chili3: 'boost', dome: 'shield', ghost: 'ghost', sand: 'sand', honey: 'drop', barrel: 'drop' }[e.it] || 'shoot');
-      if (T1 === 'hit') { rs.burst(k.x, k.y, k.z, e.it === 'honey' ? [0xf5a623, 0xffcf5c] : [0xffd23f, 0xff6a1a, 0xffffff], 18); if (near(k)) audio.play('hit'); } if (T1 === 'block') { rs.burst(k.x, k.y, k.z, [0x6ff2ff, 0xffffff], 12); if (near(k)) audio.play('block'); }
-      if (T1 === 'boom') { rs.burst(e.s.x, e.s.y, e.s.z, [0xff6a1a, 0xffd23f, 0x443344], 40, { sp: 11, size: 0.9, life: 0.9, grow: 1 }); if (near(e.s)) { audio.play('boom'); for (const q of this.views) q.sh = Math.max(q.sh, 0.8); } }
-      if (T1 === 'pop' && e.s) rs.burst(e.s.x, e.s.y, e.s.z, e.s.type === 'melon' ? [0xe63946, 0x2f8a40] : [0xffffff, 0xffb703], 10); if (T1 === 'crate' && near(k)) { const c = w.crates[e.i]; rs.burst(c.x, c.y, c.z, [0x9b6bff, 0xffd23f], 10); } if (T1 === 'land' && k) for (let i = 0; i < 4; i++) rs.puff(k.x, k.y + 0.2, k.z, 0xe8dcc8, { sp: 3, size: 0.4 });
+      if (T1 === 'hit') { rs.flash(k.x, k.y, k.z, e.it === 'honey' ? 0xffb52a : 0xffa040, 1.5); rs.burst(k.x, k.y, k.z, e.it === 'honey' ? [0xf5a623, 0xffcf5c] : [0xffd23f, 0xff6a1a, 0xffffff], 18); if (near(k)) audio.play('hit'); } if (T1 === 'block') { rs.flash(k.x, k.y, k.z, 0x6ff2ff, 1.4); rs.burst(k.x, k.y, k.z, [0x6ff2ff, 0xffffff], 12); if (near(k)) audio.play('block'); }
+      if (T1 === 'boom') { rs.flash(e.s.x, e.s.y, e.s.z, 0xff8a2a, 4); rs.burst(e.s.x, e.s.y, e.s.z, [0xff6a1a, 0xffd23f, 0x443344], 40, { sp: 11, size: 0.9, life: 0.9, grow: 1 }); if (near(e.s)) { audio.play('boom'); for (const q of this.views) q.sh = Math.max(q.sh, 0.8); } }
+      if (T1 === 'pop' && e.s) rs.burst(e.s.x, e.s.y, e.s.z, e.s.type === 'melon' ? [0xe63946, 0x2f8a40] : [0xffffff, 0xffb703], 10); if (T1 === 'crate' && near(k)) { const c = w.crates[e.i]; rs.flash(c.x, c.y, c.z, 0xb99bff, 1.1); rs.burst(c.x, c.y, c.z, [0x9b6bff, 0xffd23f], 10); } if (T1 === 'land' && k) for (let i = 0; i < 4; i++) rs.puff(k.x, k.y + 0.2, k.z, 0xe8dcc8, { sp: 3, size: 0.4 });
     }
     w.events.length = 0;
   }

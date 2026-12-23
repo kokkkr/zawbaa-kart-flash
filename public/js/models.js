@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { CHARS } from './world.js';
 import RACERS from './racers.js';
+import SHAPES from './items.js';
 
 export const PAINTS = [0xe63946, 0x1d7dd4, 0xffb703, 0x2a9d5c, 0x8e44c9, 0xf4f1e8, 0x23272f, 0xff6fb1, 0x18c5c0, 0xd4a017];
 export const HATS = ['من غير', 'طربوش', 'مروحة', 'تاج', 'قمع'];
@@ -49,7 +50,30 @@ export class Builder {
   }
   mesh(mat = solid) { return new T.Mesh(this.geo(), mat); }
 }
-export const solid = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+/** Sky colours picked up by shiny surfaces; each track sets its own. */
+export const look = { rim: { value: new T.Color(0xbfd8ff) }, sky: { value: new T.Color(0x9fd0ff) } };
+/** Lambert plus a rim light, a sun highlight and a cheap sky reflection. gloss 0..1, rim 0..1, fur = fine painted grain. */
+function dress(m, { gloss = 0, rim = 0, fur = 0 }) {
+  m.onBeforeCompile = s => {
+    s.uniforms.rimC = look.rim; s.uniforms.skyC = look.sky;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vO;uniform vec3 rimC;uniform vec3 skyC;
+float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + (fur ? `diffuseColor.rgb*=${(1 - fur).toFixed(3)}+${(fur * 2).toFixed(3)}*n3(vO*vec3(46.,17.,46.));` : ''))
+      .replace('#include <opaque_fragment>', `{vec3 V=normalize(vViewPosition);float nv=saturate(dot(normal,V)),f=pow(1.-nv,3.);vec3 Rw=inverseTransformDirection(reflect(-V,normal),viewMatrix);float sk=smoothstep(-.1,.4,Rw.y);
+outgoingLight+=rimC*f*${rim.toFixed(2)}*(.25+.75*sk);
+#if NUM_DIR_LIGHTS > 0
+float lum=smoothstep(.02,.12,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)))*${gloss.toFixed(2)};float nh=saturate(dot(normal,normalize(V+directionalLights[0].direction)));
+outgoingLight+=directionalLights[0].color*(pow(nh,90.)*.45+pow(nh,18.)*.03)*lum;outgoingLight=mix(outgoingLight,skyC*(.35+.85*sk),lum*(.015+.42*f));
+#endif
+}
+#include <opaque_fragment>`);
+  }; m.customProgramCacheKey = () => `dress${gloss}-${rim}-${fur}`; return m;
+}
+const vc = () => new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+export const solid = dress(vc(), { rim: 0.16 }), paintM = dress(vc(), { gloss: 1, rim: 0.3 }), skinM = dress(vc(), { gloss: 0.3, rim: 0.5, fur: 0.11 }), shiny = dress(vc(), { gloss: 0.8, rim: 0.45 });
 
 const INK = 0x1a1420;
 // Racers are sculpted by tools/characters.py; here they are just unpacked.
@@ -69,6 +93,8 @@ function hat(b, h) {
 // ---- karts: c = paint, d = accent ----
 const dark = c => new T.Color(c).multiplyScalar(0.62).getHex(), STEEL = 0xb9c2d0, IRON = 0x3a3f4c;
 function chassis(b) {   // shared running gear: axles, engine, pipes, seat
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.torus(0xe8402f, 0.075, 0.02, [s * (0.44 + i * 0.045), 0.52 - i * 0.03, 0.85], [0, 1.57, 0]);
+  b.cyl(0xfffdf2, 0.17, 0.17, 0.03, [0, 0.86, -1.24], [1.37, 0, 0], 12).torus(INK, 0.17, 0.02, [0, 0.86, -1.24], [-0.2, 0, 0]);
   for (const z of [0.85, -0.8]) b.cyl(IRON, 0.05, 0.05, 1.5, [0, 0.33, z], [0, 0, 1.57], 8); for (const s of [-1, 1]) for (const z of [0.72, 0.98]) b.tube(STEEL, [[s * 0.35, 0.42, z], [s * 0.72, 0.33, 0.85]], 0.028, 3);
   b.box(IRON, 0.5, 0.36, 0.36, [0, 0.66, -0.98], [0, 0, 0], 0.05); for (let i = 0; i < 4; i++) b.box(STEEL, 0.54, 0.035, 0.4, [0, 0.55 + i * 0.075, -0.98], [0, 0, 0], 0.015);
   b.cyl(STEEL, 0.13, 0.13, 0.12, [0, 0.9, -0.98]).ball(IRON, 0.1, [0, 0.98, -0.98], [1, 0.6, 1], 9, 6); for (const s of [-1, 1]) { b.tube(STEEL, [[s * 0.22, 0.62, -0.9], [s * 0.42, 0.66, -1.05], [s * 0.36, 0.58, -1.32]], 0.065, 9).lathe(STEEL, [[0.07, 0], [0.11, 0.12]], [s * 0.36, 0.58, -1.32], [-1.57, 0, 0], 1, 12).cyl(INK, 0.09, 0.09, 0.02, [s * 0.36, 0.58, -1.42], [1.57, 0, 0], 10); }
@@ -79,22 +105,22 @@ const BODIES = [
   (b, c, d) => { b.loft(c, [[-0.95, 0.42, 0.13, 0.42], [-0.5, 0.52, 0.16, 0.42], [0.35, 0.48, 0.17, 0.44], [0.8, 0.36, 0.19, 0.47], [1.25, 0.27, 0.14, 0.42], [1.5, 0.16, 0.07, 0.36]]).loft(0xfff6e4, [[0.5, 0.11, 0.05, 0.6], [0.85, 0.1, 0.05, 0.62], [1.25, 0.08, 0.04, 0.53]]);
     for (const s of [-1, 1]) b.loft(d, [[-0.42, 0.13, 0.12, 0.4], [-0.2, 0.18, 0.17, 0.42], [0.25, 0.18, 0.17, 0.42], [0.48, 0.1, 0.09, 0.38]], [s * 0.66, 0, 0]).loft(d, [[1.32, 0.3, 0.035, 0.3], [1.55, 0.32, 0.035, 0.27]], [s * 0.4, 0, 0]).box(d, 0.05, 0.2, 0.34, [s * 0.74, 0.35, 1.44]).tube(STEEL, [[s * 0.4, 0.55, -1], [s * 0.42, 1.12, -1.18]], 0.032, 4).box(dark(d), 0.05, 0.24, 0.4, [s * 0.7, 1.2, -1.2]); b.loft(d, [[-1.38, 0.69, 0.035, 1.26], [-1.2, 0.7, 0.05, 1.2], [-1.02, 0.69, 0.03, 1.15]]); },
   (b, c, d) => { b.loft(c, [[-1, 0.3, 0.14, 0.5], [-0.75, 0.52, 0.24, 0.5], [-0.35, 0.56, 0.2, 0.45], [0.3, 0.48, 0.17, 0.43], [0.75, 0.5, 0.26, 0.5], [1.15, 0.4, 0.21, 0.46], [1.42, 0.2, 0.1, 0.42]], undefined, 2.2).loft(d, [[0.55, 0.07, 0.06, 0.73], [0.95, 0.09, 0.06, 0.71], [1.3, 0.06, 0.05, 0.57]]); lamps(b, 0.27, 0.62, 1.15);
-    for (const s of [-1, 1]) b.loft(d, [[0.5, 0.05, 0.03, 0.66], [0.85, 0.15, 0.04, 0.72], [1.2, 0.05, 0.03, 0.62]], [s * 0.76, 0, 0]).loft(d, [[-1.18, 0.05, 0.03, 0.72], [-0.8, 0.17, 0.045, 0.79], [-0.42, 0.05, 0.03, 0.7]], [s * 0.78, 0, 0]).tube(STEEL, [[s * 0.52, 0.42, 0.4], [s * 0.6, 0.36, 0], [s * 0.52, 0.42, -0.45]], 0.04, 8); b.tube(STEEL, [[0.3, 0.6, -0.9], [0.32, 1.7, -1.1]], 0.02, 4).add(new T.ConeGeometry(0.2, 0.5, 3), d, [0.32, 1.6, -1.36], [-1.57, 0, 0], [0.25, 1, 1]); },
+    for (const s of [-1, 1]) b.loft(d, [[0.5, 0.05, 0.03, 0.66], [0.85, 0.15, 0.04, 0.72], [1.2, 0.05, 0.03, 0.62]], [s * 0.76, 0, 0]).loft(d, [[-1.24, 0.07, 0.03, 0.8], [-0.82, 0.24, 0.05, 0.93], [-0.38, 0.07, 0.03, 0.78]], [s * 0.88, 0, 0]).tube(STEEL, [[s * 0.52, 0.42, 0.4], [s * 0.6, 0.36, 0], [s * 0.52, 0.42, -0.45]], 0.04, 8); b.tube(STEEL, [[0.3, 0.6, -0.9], [0.32, 1.7, -1.1]], 0.02, 4).add(new T.ConeGeometry(0.2, 0.5, 3), d, [0.32, 1.6, -1.36], [-1.57, 0, 0], [0.25, 1, 1]); },
   (b, c, d) => { b.loft(c, [[-1, 0.5, 0.2, 0.5], [-0.6, 0.62, 0.25, 0.5], [0.4, 0.6, 0.24, 0.49], [0.95, 0.5, 0.25, 0.5], [1.2, 0.42, 0.18, 0.46]], undefined, 5); b.box(IRON, 1.3, 0.2, 0.16, [0, 0.36, 1.35], [0, 0, 0], 0.06); for (let i = -2; i < 3; i++) b.box(STEEL, 0.06, 0.26, 0.1, [i * 0.15, 0.55, 1.21], [0.1, 0, 0], 0.02); lamps(b, 0.42, 0.62, 1.14);
-    for (const s of [-1, 1]) { b.box(d, 0.24, 0.36, 1.02, [s * 0.74, 0.5, 0], [0, 0, 0], 0.08).loft(d, [[0.45, 0.17, 0.05, 0.72], [0.85, 0.18, 0.07, 0.8], [1.25, 0.17, 0.05, 0.66]], [s * 0.74, 0, 0], 4).loft(d, [[-1.25, 0.18, 0.05, 0.76], [-0.8, 0.19, 0.07, 0.88], [-0.38, 0.18, 0.05, 0.74]], [s * 0.76, 0, 0], 4); for (let i = -1; i < 2; i++) b.ball(0xffd23f, 0.045, [s * 0.865, 0.56, i * 0.32], 1, 6, 4); b.lathe(STEEL, [[0.08, 0], [0.08, 0.55], [0.12, 0.62], [0.1, 0.64]], [s * 0.42, 0.7, -0.92]); } b.tube(STEEL, [[-0.46, 0.6, -0.68], [-0.44, 1.35, -0.72], [0.44, 1.35, -0.72], [0.46, 0.6, -0.68]], 0.05, 16); },
+    for (const s of [-1, 1]) { b.box(d, 0.24, 0.36, 1.02, [s * 0.74, 0.5, 0], [0, 0, 0], 0.08).loft(d, [[0.45, 0.17, 0.05, 0.72], [0.85, 0.18, 0.07, 0.8], [1.25, 0.17, 0.05, 0.66]], [s * 0.74, 0, 0], 4).loft(d, [[-1.3, 0.24, 0.05, 0.8], [-0.82, 0.26, 0.07, 0.97], [-0.34, 0.24, 0.05, 0.78]], [s * 0.88, 0, 0], 4); for (let i = -1; i < 2; i++) b.ball(0xffd23f, 0.045, [s * 0.865, 0.56, i * 0.32], 1, 6, 4); b.lathe(STEEL, [[0.08, 0], [0.08, 0.55], [0.12, 0.62], [0.1, 0.64]], [s * 0.42, 0.7, -0.92]); } b.tube(STEEL, [[-0.46, 0.6, -0.68], [-0.44, 1.35, -0.72], [0.44, 1.35, -0.72], [0.46, 0.6, -0.68]], 0.05, 16); },
   (b, c, d) => { b.loft(c, [[-1, 0.34, 0.15, 0.45], [-0.5, 0.45, 0.17, 0.44], [0.2, 0.4, 0.15, 0.43], [0.8, 0.27, 0.15, 0.44], [1.4, 0.13, 0.09, 0.4], [1.85, 0.03, 0.02, 0.37]], undefined, 2.4).loft(d, [[0.4, 0.05, 0.06, 0.59], [0.95, 0.06, 0.06, 0.58], [1.55, 0.03, 0.03, 0.46]]);
     for (const s of [-1, 1]) b.loft(d, [[-0.75, 0.16, 0.16, 0.46], [-0.3, 0.2, 0.19, 0.46], [0.2, 0.15, 0.14, 0.44], [0.55, 0.05, 0.05, 0.42]], [s * 0.6, 0, 0], 2.3).loft(d, [[1.15, 0.24, 0.025, 0.36], [1.4, 0.2, 0.025, 0.34]], [s * 0.42, 0, 0]).loft(c, [[-1.4, 0.03, 0.16, 1.24], [-1.1, 0.04, 0.28, 0.98], [-0.7, 0.03, 0.08, 0.72]], [s * 0.42, 0, 0]).ball(0xffffff, 0.09, [s * 0.6, 0.65, -0.3], [1, 0.3, 1], 9, 5); b.lathe(IRON, [[0.16, 0], [0.24, 0.35]], [0, 0.56, -1.12], [-1.57, 0, 0]).ball(0xff8c1a, 0.17, [0, 0.56, -1.4], [1, 1, 0.3]).loft(d, [[-1.42, 0.45, 0.03, 1.4], [-1.18, 0.45, 0.03, 1.36]]); },
 ];
 const cache = {}; const memo = (k, f) => cache[k] ||= f();
-const wheelGeo = (r, d) => memo(`w${r}-${d}`, () => { const w = r > 0.33 ? 0.19 : 0.15, b = new Builder(true).lathe(0x24222b, [[r * 0.6, -w], [r * 0.9, -w], [r, -w * 0.6], [r, w * 0.6], [r * 0.9, w], [r * 0.6, w]], [0, 0, 0], [0, 0, 1.57], 1, 14); for (const s of [-1, 1]) { b.torus(0xf4f1e8, r * 0.76, 0.014, [s * w * 1.02, 0, 0], [0, 1.57, 0]).lathe(d, [[0, 0.03], [r * 0.24, 0.02], [r * 0.32, -0.05], [r * 0.6, -0.03], [r * 0.64, 0.01]].reverse(), [s * w * 0.9, 0, 0], [0, 0, -s * 1.57], 1, 9).ball(0xfff6e4, r * 0.15, [s * w * 1.05, 0, 0], 1, 6, 4); } for (let i = 0; i < 14; i++) b.add(new T.BoxGeometry(w * 1.7, 0.035, 0.05), 0x15131a, [0, Math.sin(i * 0.4488) * r, Math.cos(i * 0.4488) * r], [-i * 0.4488 + 1.57, 0, 0]); return b.geo(); });
+const wheelGeo = (r, d) => memo(`w${r}-${d}`, () => { const w = r > 0.33 ? 0.27 : 0.18, b = new Builder(true).lathe(0x24222b, [[r * 0.6, -w], [r * 0.9, -w], [r, -w * 0.6], [r, w * 0.6], [r * 0.9, w], [r * 0.6, w]], [0, 0, 0], [0, 0, 1.57], 1, 14); for (const s of [-1, 1]) { b.torus(0xf4f1e8, r * 0.76, 0.014, [s * w * 1.02, 0, 0], [0, 1.57, 0]).lathe(d, [[0, 0.03], [r * 0.24, 0.02], [r * 0.32, -0.05], [r * 0.6, -0.03], [r * 0.64, 0.01]].reverse(), [s * w * 0.9, 0, 0], [0, 0, -s * 1.57], 1, 9).ball(0xfff6e4, r * 0.15, [s * w * 1.05, 0, 0], 1, 6, 4); } for (let i = 0; i < 14; i++) b.add(new T.BoxGeometry(w * 1.7, 0.035, 0.05), 0x15131a, [0, Math.sin(i * 0.4488) * r, Math.cos(i * 0.4488) * r], [-i * 0.4488 + 1.57, 0, 0]); return b.geo(); });
 
 export function buildKart({ char, kart = 0, paint = 0, hat: h = 0 }) {
   const ch = CHARS[char], R = RACERS[ch.id], root = new T.Group(), tilt = new T.Group(), P = PAINTS[paint] ?? PAINTS[0], D = R.trim === P ? 0xfff6e4 : R.trim; root.add(tilt);
-  const body = new T.Mesh(memo(`k${kart}-${paint}-${char}`, () => { const b = new Builder(true); chassis(b); BODIES[kart](b, P, D); return b.geo(); }), solid), part = n => new T.Mesh(memo(n + char, () => unpack(R[n])), solid);
+  const body = new T.Mesh(memo(`k${kart}-${paint}-${char}`, () => { const b = new Builder(true); chassis(b); BODIES[kart](b, P, D); return b.geo(); }), paintM), part = n => new T.Mesh(memo(n + char, () => unpack(R[n])), skinM);
   const torso = part('torso'), arms = part('arms'), cheer = part('cheer'), head = part('head'); torso.position.set(0, 0.6, -0.3); arms.position.set(0, 0.93, -0.3); head.position.set(0, 1.04, -0.3); cheer.position.copy(arms.position); cheer.visible = false;
   if (h) { const m = new T.Mesh(memo('hat' + h, () => { const b = new Builder(true); hat(b, h); return b.geo(); }), solid); m.scale.setScalar(R.hat[2]); m.position.set(0, R.hat[0] - 0.98 * R.hat[2], R.hat[1] + 0.05); head.add(m); }
   tilt.add(body, torso, arms, cheer, head);
-  const wheels = [[-0.8, 0.3, 0.85, 0.3], [0.8, 0.3, 0.85, 0.3], [-0.84, 0.37, -0.8, 0.37], [0.84, 0.37, -0.8, 0.37]].map(([x, y, z, r]) => { const w = new T.Mesh(wheelGeo(r, D), solid); w.position.set(x, y, z); w.rotation.order = 'YXZ'; root.add(w); return w; });
+  const wheels = [[-0.82, 0.32, 0.85, 0.32], [0.82, 0.32, 0.85, 0.32], [-0.9, 0.42, -0.82, 0.42], [0.9, 0.42, -0.82, 0.42]].map(([x, y, z, r]) => { const w = new T.Mesh(wheelGeo(r, D), paintM); w.position.set(x, y, z); w.rotation.order = 'YXZ'; root.add(w); return w; });
   return { root, tilt, head, torso, arms, cheer, wheels, body };
 }
 
@@ -140,5 +166,7 @@ const G = {
   barrel: b => b.cyl(0x9b2f1f, 0.62, 0.62, 1.4, [0, 0.72, 0], [0, 0, 0], 9).cyl(0xffc93c, 0.66, 0.66, 0.14, [0, 0.4, 0]).cyl(0xffc93c, 0.66, 0.66, 0.14, [0, 1.05, 0]).cyl(0x23272f, 0.04, 0.04, 0.4, [0, 1.6, 0], [0, 0, 0.3], 4).ball(0xffe98a, 0.13, [-0.08, 1.85, 0], 1, 5, 4),
   storm: b => { for (let i = 0; i < 6; i++) b.torus(i % 2 ? 0xbfe9ff : 0x6fb7e8, 0.45 + i * 0.26, 0.15, [Math.sin(i * 2) * 0.15, 0.25 + i * 0.55, Math.cos(i * 2) * 0.15], [1.57, 0, 0]); },
 };
+G.fan = b => { b.lathe(0xffffff, [[0.36, 0], [0.4, 0.4], [0.33, 0.85], [0, 1.08]], [0, 0, 0], [0, 0, 0], 1, 7); for (const s of [-1, 1]) b.cyl(0xffffff, 0.1, 0.09, 0.7, [s * 0.46, 0.85, 0.04], [0, 0, -s * 0.35], 4).ball(0xffffff, 0.14, [s * 0.14, 0.72, 0.28], [1, 1.15, 0.6], 5, 3).ball(INK, 0.07, [s * 0.13, 0.71, 0.35], [1, 1.2, 0.5], 4, 2); b.ball(0x7a1228, 0.12, [0, 0.5, 0.33], [1, 0.8, 0.4], 5, 3); };
+G.stands = b => { for (let i = 0; i < 3; i++) b.box([0xe8483c, 0xfff0d2, 0x2a9fd0][i], 12, 0.9, 1.5, [0, 0.45 + i * 0.9 - 0.45, -i * 1.5]).box(0x6b4030, 12, 4 + i * 0.9, 1.4, [0, -2.5 + i * 0.45, -i * 1.5]); for (const s of [-1, 0, 1]) b.cyl(0xf2f2f2, 0.09, 0.09, 6.4, [s * 5.8, 3, -3.9], [0, 0, 0], 6); for (let i = 0; i < 8; i++) b.box(i % 2 ? 0xffffff : 0xe8483c, 1.5, 0.14, 4.8, [-5.25 + i * 1.5, 5.9, -2.2], [0.16, 0, 0]); };
 G.press2 = G.press;
-export const model = name => memo('g-' + name, () => { const b = new Builder(); G[name](b); return b.geo(); });
+export const model = name => memo('g-' + name, () => { if (SHAPES[name]) return unpack(SHAPES[name]); const b = new Builder(); G[name](b); return b.geo(); });

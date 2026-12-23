@@ -15,7 +15,7 @@ def sd_cap(p, a, b, r0, r1):
 
 class Skin:
     """Blended volume: e = ellipsoid, c = tapered capsule, chain = curved limb, cut = carve, dab = paint only."""
-    def __init__(s, tris=2400, res=0.024): s.v = []; s.cuts = []; s.dabs = []; s.tris = int(tris * .5); s.res = res
+    def __init__(s, tris=2400, res=0.024): s.v = []; s.cuts = []; s.dabs = []; s.tris = int(tris * .72); s.res = res
     def e(s, col, c, r, rt=(0, 0, 0), k=0.09): s.v.append(('e', col, c, r, rt, k)); return s
     def c(s, col, a, b, r0, r1=None, k=0.07, tip=None): s.v.append(('c', col, a, b, (r0, r0 if r1 is None else r1), k, tip)); return s
     def chain(s, col, pts, r0, r1, k=0.05, tip=None):
@@ -143,13 +143,13 @@ def barrad():  # camel: heavy eyelids, long droopy muzzle, tasselled bridle
     for s in (-1, 1):
         for i in range(3): m.tube(INK, [[s * (.23 + .04 * i), .8, .36 - .02 * i], [s * (.29 + .05 * i), .84, .41 - .03 * i]], .014, .004, 4, 5)
         m.tube(0xd7263d, [[s * .27, .5, .42], [s * .34, .62, .2], [s * .33, .74, -.06]], .028, seg=9); m.ball(0xffc93c, (s * .35, .58, .14), .065); [m.tube(c, [[s * .36, .54, .14 + o], [s * .39, .4, .15 + o * 1.8]], .022, .03, 4, 5) for c, o in ((0xd7263d, -.03), (0x18a7b5, .0), (0xffc93c, .03))]
-    m.tube(0xd7263d, [[.27, .5, .42], [.17, .68, .44], [-.17, .68, .44], [-.27, .5, .42]], .028, seg=12); teeth(m, (-.09, 0, .09), .3, .72, .045, .05, 1.2); return m, dict(suit=0x18a7b5, trim=0xffc93c, glove=0xf2c98c, hat=(1.03, -.1, .85))
+    m.tube(0xd7263d, [[.27, .5, .42], [.17, .68, .44], [-.17, .68, .44], [-.27, .5, .42]], .028, seg=12); teeth(m, (-.09, 0, .09), .3, .72, .045, .05, 1.2); return m, dict(suit=0x18a7b5, trim=0xfff0d0, glove=0xf2c98c, hat=(1.03, -.1, .85))
 def goora():   # scarab: glossy shell, curled horn, smug face
     v, t, g = 0x6f2fb8, 0x35c9a6, 0xf0b91f; k = Skin(2400); k.e(v, (0, .58, -.18), (.55, .54, .46)).e(t, (0, .42, .14), (.42, .38, .34), k=.03).e(0x7fe8c8, (0, .24, .34), (.27, .16, .17), k=.1)
     for s in (-1, 1): k.e(t, (s * .19, .71, .32), (.19, .1, .13), (0, 0, s * 22), .05).e(0x9a5be0, (s * .27, .88, -.2), (.13, .1, .2), k=.05).dab(0xff9fb8, (s * .3, .3, .42), (.09, .07, .1), soft=.8).c(0x1f8f78, (s * .28, .14, .32), (s * .13, .07, .5), .07, .025, .03)
     k.dab(0x4a1c85, (0, .9, -.3), (.025, .5, .6)).cut(0x4c1230, (0, .23, .52), (.18, .07, .16), (0, 0, -7)).smile(0x4c1230, .19, .23, .5); m = Model().skin(k); m.tube(g, [[-.4, .5, .22], [-.36, .78, .18], [0, .92, .22], [.36, .78, .18], [.4, .5, .22]], .045, seg=18); m.tube(g, [[0, .84, .28], [0, 1.02, .48], [0, 1.22, .5], [0, 1.34, .38]], .095, .015, 12, 8)
     for s in (-1, 1): m.tube(0x4a1c85, [[s * .22, 1.0, .05], [s * .4, 1.28, .12], [s * .66, 1.3, .28]], .03, .02, 9); m.ball(0xffe27a, (s * .68, 1.3, .3), .075)
-    eyes(m, .18, .56, .34, .16, 0xe2452f, (0, -.02)); brows(m, 0x15705c, .2, .79, .45, .13, .5, .04); teeth(m, (-.1, -.033, .033, .1), .265, .52, .034, .04, 1.5); return m, dict(suit=0x4a1c85, trim=g, glove=0xe9fff6, hat=(1.02, -.12, 1.05))
+    eyes(m, .18, .56, .34, .16, 0xe2452f, (0, -.02)); brows(m, 0x15705c, .2, .79, .45, .13, .5, .04); teeth(m, (-.1, -.033, .033, .1), .265, .52, .034, .04, 1.5); return m, dict(suit=0x4a1c85, trim=0xf0b91f, glove=0xe9fff6, hat=(1.02, -.12, 1.05))
 def eshta():   # hippo diva: huge muzzle, violet eyelids, pearls
     p, l, d = 0xd9628f, 0xf394b4, 0x9c2f5e; k = Skin(2700); k.e(p, (0, .62, -.08), (.45, .43, .4)).e(l, (0, .42, .34), (.42, .27, .33), k=.12).e(l, (0, .14, .3), (.33, .12, .28), k=.07)
     for s in (-1, 1): k.e(l, (s * .22, .45, .54), (.24, .2, .18), k=.07).e(p, (s * .37, 1.0, -.12), (.13, .15, .08), (0, 0, s * -22), .04).dab(0xffc4d6, (s * .37, 1.01, -.05), (.075, .09, .08)).e(0x8a55d6, (s * .19, .9, .24), (.18, .1, .13), (0, 0, s * -8), .03).cut(0x7a2048, (s * .15, .6, .67), (.055, .035, .06), (0, 0, s * 25), .025).dab(0xff6f91, (s * .38, .4, .4), (.13, .1, .16), soft=.9)
@@ -159,14 +159,14 @@ def eshta():   # hippo diva: huge muzzle, violet eyelids, pearls
         m.ball(TEETH, (s * .2, .2, .7), (.055, .085, .05), n=.7); m.ball(0xffc93c, (.2 + s * .13, 1.13, .02), (.14, .11, .07), (0, 0, s * 25)); m.ball(TEETH, (s * .42, .82, -.02), .045)
     m.ball(0xd7263d, (.2, 1.13, .07), .06); teeth(m, (-.06, .06), .25, .74, .04, .04)
     for i in range(11): a = (i - 5) * .32; m.ball(0xfff6ea, (math.sin(a) * .34, -.02 - .05 * math.cos(a), math.cos(a) * .27 + .02), .05, U=8, W=6)
-    return m, dict(suit=0x6b3fc4, trim=0xffc93c, glove=0xfff6ea, hat=(1.02, -.05, .95))
+    return m, dict(suit=0x6b3fc4, trim=0xc9f2ff, glove=0xfff6ea, hat=(1.02, -.05, .95))
 def tamnya():  # octopus: one fused body with curling arms, manic grin
     o, l = 0xf0662f, 0xffa877; k = Skin(3000); k.e(o, (0, .84, -.1), (.5, .52, .48), (-14, 0, 0)).e(o, (0, .42, .06), (.42, .34, .38), k=.12).e(l, (0, .33, .3), (.3, .19, .18), k=.1)
     for s in (-1, 1): k.e(o, (s * .2, .83, .3), (.2, .1, .13), (0, 0, s * -14), .05)
     for i in range(8):
         a = i * math.pi / 4 + .39; x, z = math.sin(a), math.cos(a); y = .04 * (i % 2); k.chain(o, [(x * .28, .2, z * .28), (x * .5, .02 + y, z * .46), (x * .7, .02 + y, z * .62), (x * .82, .16 + y, z * .72), (x * .76, .29 + y, z * .67), (x * .65, .26 + y, z * .58)], .12, .045, .05, l)
     for c, r in (((.3, 1.14, .24), .1), ((-.2, 1.26, .16), .08), ((.06, 1.33, .02), .07), ((-.44, .95, .12), .09), ((.47, .86, .04), .08), ((-.34, 1.16, -.2), .11), ((.2, 1.2, -.35), .12)): k.dab(0xc9401a, c, (r, r, r), soft=.35)
-    k.cut(0x5a1020, (0, .34, .5), (.24, .11, .2), (0, 0, 5), .04).smile(0x5a1020, .25, .36, .47); m = Model().skin(k); eyes(m, .2, .67, .33, .195, 0x14a39a, (0, 0), tall=1.18, pr=.4); brows(m, 0x9c2f10, .23, 1.0, .42, .13, -.45, .042); teeth(m, (-.15, -.075, 0, .075, .15), .405, .5, .037, .043, 1.4); m.ball(0xf27a8a, (.02, .27, .44), (.12, .045, .1)); return m, dict(suit=0x1d7f96, trim=0xffd23f, glove=l, hat=(1.24, -.2, .85))
+    k.cut(0x5a1020, (0, .34, .5), (.24, .11, .2), (0, 0, 5), .04).smile(0x5a1020, .25, .36, .47); m = Model().skin(k); eyes(m, .2, .67, .33, .195, 0x14a39a, (0, 0), tall=1.18, pr=.4); brows(m, 0x9c2f10, .23, 1.0, .42, .13, -.45, .042); teeth(m, (-.15, -.075, 0, .075, .15), .405, .5, .037, .043, 1.4); m.ball(0xf27a8a, (.02, .27, .44), (.12, .045, .1)); return m, dict(suit=0x1d7f96, trim=0x25d0c8, glove=l, hat=(1.24, -.2, .85))
 def booma():   # owl pilot: ruffled cheeks, leather cap, permanent scowl
     b, l, d = 0x8a5733, 0xf5d79a, 0x4e2d1a; k = Skin(2700); k.e(b, (0, .54, -.04), (.49, .48, .44)).e(b, (0, .22, .1), (.38, .2, .3), k=.12)
     for s in (-1, 1):
@@ -185,7 +185,7 @@ def sakhr():   # buffalo bruiser: sweeping horns, nose ring, underbite
     for x, y, z, r in ((0, .99, .08, .15), (.1, 1.0, -.08, .16), (-.12, .98, -.06, .15), (.02, .9, .24, .13), (-.02, .95, -.26, .18)): k.e(0x211a2a, (x, y, z), (r, r * .9, r), k=.04)
     k.cut(0x3d0f1c, (0, .2, .54), (.27, .035, .2)); m = Model().skin(k); q = Skin(1100, .028)
     for s in (-1, 1): q.chain(h, [(s * .3, .84, -.08), (s * .6, .86, -.12), (s * .84, 1.0, -.1), (s * .92, 1.24, -.02), (s * .8, 1.44, .04)], .15, .025, .04, 0x3b3040); q.e(0x9a8a6a, (s * .33, .84, -.08), (.06, .165, .165), k=.02)
-    m.skin(q); eyes(m, .2, .64, .32, .135, 0xe8541e, (0, 0)); brows(m, 0x211a2a, .22, .84, .44, .16, .6, .06); m.tube(0xffc93c, [[.1 * math.cos(t), .27 + .1 * math.sin(t), .72] for t in np.linspace(0, 2 * math.pi, 9)[:-1]], .026, seg=14, closed=True); teeth(m, (-.17, .17), .23, .62, .045, .085, .5); teeth(m, (-.06, .06), .19, .62, .045, .04); return m, dict(suit=0xc22a2f, trim=0xffc93c, glove=0x2b2535, big=1.2, hat=(1.0, -.05, .85))
+    m.skin(q); eyes(m, .2, .64, .32, .135, 0xe8541e, (0, 0)); brows(m, 0x211a2a, .22, .84, .44, .16, .6, .06); m.tube(0xffc93c, [[.1 * math.cos(t), .27 + .1 * math.sin(t), .72] for t in np.linspace(0, 2 * math.pi, 9)[:-1]], .026, seg=14, closed=True); teeth(m, (-.17, .17), .23, .62, .045, .085, .5); teeth(m, (-.06, .06), .19, .62, .045, .04); return m, dict(suit=0xc22a2f, trim=0xe9e2d2, glove=0x2b2535, big=1.2, hat=(1.0, -.05, .85))
 def lamba():   # grandma racer: huge glasses, headscarf, one tooth left
     f, sc = 0xe8a77a, 0xd22f55; k = Skin(2500); k.e(f, (0, .5, .02), (.38, .43, .37)).e(f, (0, .2, .18), (.25, .15, .22), k=.1).e(0xe8895f, (0, .44, .46), (.12, .11, .14), k=.06)
     for s in (-1, 1): k.e(f, (s * .22, .34, .26), (.17, .14, .14), k=.08).dab(0xf0705a, (s * .24, .35, .4), (.12, .09, .12), soft=.9).e(f, (s * .18, .71, .3), (.15, .06, .08), (0, 0, s * -10), .04).dab(0xb9744f, (s * .3, .52, .3), (.09, .015, .1), (0, 0, s * 25), .6)
@@ -194,7 +194,7 @@ def lamba():   # grandma racer: huge glasses, headscarf, one tooth left
     for i in range(34): a, e = r.uniform(0, 6.28), r.uniform(-.2, 1.4); d = np.array([math.sin(a) * math.cos(e), math.sin(e), math.cos(a) * math.cos(e)]); c.dab(0xffd23f, (d[0] * .51, .58 + d[1] * .54, -.08 + d[2] * .49), (.055, .055, .055), soft=.3)
     m.skin(c); m.tube(0xd9d6e0, [[-.3, .82, .28], [-.1, .9, .38], [.12, .88, .39], [.3, .8, .28]], .06, .03, 10); eyes(m, .165, .56, .3, .125, 0x4a7a3a, (0, 0)); brows(m, 0xcfcbd8, .19, .8, .42, .1, .2, .032)
     for s in (-1, 1): m.tube(0x18a7b5, [[s * .19 + .175 * math.cos(t), .56 + .165 * math.sin(t), .45 - .05 * abs(math.cos(t) * s + .5)] for t in np.linspace(0, 2 * math.pi, 11)[:-1]], .032, seg=20, closed=True); m.tube(0x18a7b5, [[s * .36, .58, .4], [s * .42, .6, .1]], .025, seg=4)
-    m.tube(0x18a7b5, [[-.03, .6, .47], [0, .62, .5], [.03, .6, .47]], .026, seg=5); teeth(m, (.055,), .262, .5, .05, .05); return m, dict(suit=0x2f9e6e, trim=0xffd23f, glove=0xfff6ea, hat=(1.1, -.12, .95))
+    m.tube(0x18a7b5, [[-.03, .6, .47], [0, .62, .5], [.03, .6, .47]], .026, seg=5); teeth(m, (.055,), .262, .5, .05, .05); return m, dict(suit=0x2f9e6e, trim=0x7df0b4, glove=0xfff6ea, hat=(1.1, -.12, .95))
 
 def body(o):
     S, T, G, B = o['suit'], o['trim'], o['glove'], o.get('big', 1); t = Skin(800, .03); t.e(S, (0, .1, 0), (.31 * B, .27, .27)).e(S, (0, .3, -.01), (.3 * B, .17, .21), k=.08).dab(T, (0, .2, .26), (.07 * B, .5, .2), soft=.12).dab(INK, (0, -.03, 0), (.6, .045, .6), soft=.2)
@@ -211,7 +211,8 @@ def body(o):
         for i in range(3): ch.c(G, (s * (.65 + i * .045), .57, .2), (s * (.65 + i * .045), .5, .22), .038, .036, .012)
     return m, Model().skin(a), Model().skin(ch)
 
-out = {}
-for f in (shoky, barrad, goora, eshta, tamnya, booma, sakhr, lamba):
-    h, o = f(); t, a, c = body(o); r = out[f.__name__] = dict(head=h.out(), torso=t.out(), arms=a.out(), cheer=c.out(), trim=o['trim'], hat=o['hat']); print('MODEL', f.__name__, r['head']['t'], r['torso']['t'], r['arms']['t'])
-open(os.path.join(ROOT, 'public', 'js', 'racers.js'), 'w').write('// Generated by tools/characters.py\nexport default ' + json.dumps(out, separators=(',', ':')) + ';\n'); print('DONE')
+if __name__ == '__main__':
+    out = {}
+    for f in (shoky, barrad, goora, eshta, tamnya, booma, sakhr, lamba):
+        h, o = f(); t, a, c = body(o); r = out[f.__name__] = dict(head=h.out(), torso=t.out(), arms=a.out(), cheer=c.out(), trim=o['trim'], hat=o['hat']); print('MODEL', f.__name__, r['head']['t'], r['torso']['t'], r['arms']['t'])
+    open(os.path.join(ROOT, 'public', 'js', 'racers.js'), 'w').write('// Generated by tools/characters.py\nexport default ' + json.dumps(out, separators=(',', ':')) + ';\n'); print('DONE')
