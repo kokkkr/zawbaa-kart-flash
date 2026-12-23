@@ -226,6 +226,8 @@ export function gateway(kind, w) {
   return b.geo();
 }
 G.press2 = G.press;
+/** Snow and icicles around a frozen racer. */
+G.frost = b => { for (let i = 0; i < 18; i++) { const s = i % 2 ? 1 : -1, u = (i >> 1) / 8, along = i < 10, x = along ? s * 1.25 : (u * 5.3 - 4.2) * 0.9, z = along ? (u * 1.8 - 0.45) * 2.9 : s * 1.65, h = 0.45 + i * 7 % 5 * 0.13; b.cone(i % 3 ? 0xc9f2ff : 0x8fdcf7, 0.24, h, [x, -1.35 + h / 2, z], [0, i, 0], 5); if (i % 2) b.cone(0xf2fcff, 0.13, h * 0.9, [x, 1.32 - h * 0.45, z], [Math.PI, i, 0], 5); } b.ball(0xffffff, 1, [0, 1.36, 0.1], [1.15, 0.17, 1.5], 12, 5).ball(0xffffff, 0.5, [0.8, 1.4, 0.9], [1, 0.4, 1], 8, 4).ball(0xffffff, 0.55, [-0.7, 1.4, -0.8], [1, 0.4, 1], 8, 4); };
 /** Weapon id to the model and picture that show it. */
 export const shape = id => ({ chili3: 'chili', rocket3: 'rocket', honey: 'jar' }[id] || id);
 export const model = name => memo('g-' + name, () => { if (SHAPES[name]) return unpack(SHAPES[name]); const b = new Builder(); G[name](b); return b.geo(); });

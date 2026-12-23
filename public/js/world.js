@@ -38,11 +38,17 @@ export const ITEMS = {
   ghost:  { name: 'اختفاء',     icon: '👻' },
   storm:  { name: 'زوبعة',      icon: '🌪️' },
   sand:   { name: 'ساعة رملية', icon: '⏳' },
+  slipper:{ name: 'شبشب طاير',  icon: '🩴' },
+  bomb:   { name: 'بمب العيد',  icon: '🎆' },
+  ice:    { name: 'مكعب تلج',   icon: '🧊' },
+  magnet: { name: 'مغناطيس',    icon: '🧲' },
+  drum:   { name: 'طبلة',       icon: '🥁' },
+  carpet: { name: 'بساط الريح', icon: '🧞' },
 };
 // Item weights: [front of the pack, back of the pack]
-const WEIGHTS = { chili: [3, 3], chili3: [0, 3], meteor: [0.6, 2.4], rocket: [2, 3], rocket3: [0, 1.8], melon: [3, 2], honey: [3.5, 0.8], tnt: [3.2, 0.8], elixir: [3, 1.2], dome: [3, 1.5], barrel: [2, 0.8], ghost: [1.2, 1.5], storm: [0, 1.8], sand: [0, 1.2] };
+const WEIGHTS = { chili: [3, 3], chili3: [0, 3], meteor: [0.6, 2.4], rocket: [2, 3], rocket3: [0, 1.8], melon: [3, 2], honey: [3.5, 0.8], tnt: [3.2, 0.8], elixir: [3, 1.2], dome: [3, 1.5], barrel: [2, 0.8], ghost: [1.2, 1.5], storm: [0, 1.8], sand: [0, 1.2], slipper: [2.6, 2.2], bomb: [2.2, 2.2], ice: [2.2, 2.2], magnet: [1.8, 1.2], drum: [2.4, 1], carpet: [0, 2.2] };
 
-const DROPS = new Set(['honey', 'barrel', 'tnt', 'elixir']), LOB = 0.8, TNT_T = 3.2, TNT_HOPS = 5;
+const DROPS = new Set(['honey', 'barrel', 'tnt', 'elixir']), LOB = 0.8, TNT_T = 3.2, TNT_HOPS = 5, TURN = 0.85, DRUM_R = 11, HOVER = 2.4;
 const VMAX = 31, GRAV = 24, HOP = 5.9;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
@@ -53,7 +59,7 @@ export const START = 240; // countdown length in ticks
 export const encode = i => [Math.round(clamp(i.steer, -1, 1) * 100), (i.gas > 0.3 ? 1 : 0) | (i.brake > 0.3 ? 2 : 0) | (i.hop ? 4 : 0) | (i.turbo ? 8 : 0) | (i.item ? 16 : 0) | (i.back ? 32 : 0) | (i.up ? 64 : 0) | (i.down ? 128 : 0)];
 export const decode = (st, b) => ({ steer: clamp(st, -100, 100) / 100, gas: b & 1 ? 1 : 0, brake: b & 2 ? 1 : 0, hop: !!(b & 4), turbo: !!(b & 8), item: !!(b & 16), back: !!(b & 32), up: !!(b & 64), down: !!(b & 128) });
 // Everything stepOne() reads or writes; sent to a kart's own driver so prediction can rewind and replay.
-const SELF = ['x','y','z','yaw','v','vy','kx','kz','slip','steer','ground','air','hint','s','lat','prog','slope','off','drift','hopHeld','meter','chain','lock','boostT','boostP','spin','safe','shield','hide','tnt','tntN','tiny','rev','revDead','stuck','roll','item','itemN','dates','padT','draft','lap','lapStart','bestLap','tick','wrong'];
+const SELF = ['x','y','z','yaw','v','vy','kx','kz','slip','steer','ground','air','hint','s','lat','prog','slope','off','drift','hopHeld','meter','chain','lock','boostT','boostP','spin','safe','shield','hide','tnt','tntN','tiny','fly','ice','mag','rev','revDead','stuck','roll','item','itemN','dates','padT','draft','lap','lapStart','bestLap','tick','wrong'];
 
 export const noInput = () => ({ steer: 0, gas: 0, brake: 0, hop: false, turbo: false, item: false, back: false, up: false, down: false });
 
@@ -77,7 +83,7 @@ export class World {
       kid: e.kid, char: e.char, name: e.name, bot: !!e.bot, local: e.local !== false, stats: stats(e.char, e.kart), kart: e.kart | 0, paint: e.paint | 0, hat: e.hat | 0, pid: e.pid || 0, queue: null, credit: 0, starve: 0, ack: 0, inp: noInput(), prev: noInput(),
       x: s.x, y: s.y, z: s.z, yaw: Math.atan2(p.tx[i], p.tz[i]), v: 0, vy: 0, kx: 0, kz: 0, slip: 0, steer: 0, ground: true, air: 0,
       hint: i, s: i, lat: s.lat, prog: i - p.n, slope: 0, off: false,
-      drift: 0, hopHeld: false, meter: 0, chain: 0, lock: false, boostT: 0, boostP: 0, spin: 0, safe: 0, shield: 0, hide: 0, tnt: 0, tntN: 0, tntBy: -1, tiny: 0, draft: 0, padT: 0, tick: 0, rev: 0, revDead: 0,
+      drift: 0, hopHeld: false, meter: 0, chain: 0, lock: false, boostT: 0, boostP: 0, spin: 0, safe: 0, shield: 0, hide: 0, tnt: 0, tntN: 0, tntBy: -1, tiny: 0, fly: 0, ice: 0, mag: 0, again: 0, draft: 0, padT: 0, tick: 0, rev: 0, revDead: 0,
       dates: 0, item: null, itemN: 0, roll: 0, rank: g + 1, finish: 0, lap: 0, lapStart: 0, bestLap: 0, wrong: 0, stuck: 0, ex: 0, ey: 0, ez: 0, eyaw: 0,
       ai: { lane: (this.rand() - 0.5) * 6, laneT: 0, useT: 2, skill: 0.9 + this.rand() * 0.1 }, net: null,
     };
@@ -140,24 +146,24 @@ export class World {
   }
   stepKart(k) {
     const inp = k.inp, pr = k.prev, p = this.path;
-    for (const q of ['spin', 'safe', 'shield', 'hide', 'padT', 'revDead', 'tiny']) if (k[q] > 0) k[q] -= DT;
+    for (const q of ['spin', 'safe', 'shield', 'hide', 'padT', 'revDead', 'tiny', 'fly', 'ice', 'mag']) if (k[q] > 0) k[q] -= DT;
     if (k.tnt > 0 && (k.tnt -= DT) <= 0) { k.tnt = 0; if (!this.client) { this.emit('boom', null, { s: { x: k.x, y: k.y, z: k.z, type: 'tnt' } }); this.hurt(k, 'tnt', k.tntBy); } }
     const brake = inp.brake || (inp.down && !inp.gas);           // d-pad down reverses when the gas is released
     k.steer += (inp.steer - k.steer) * Math.min(1, DT * 12);
-    const spinning = k.spin > 0;
+    const spinning = k.spin > 0 || k.ice > 0, flying = k.fly > 0; if (k.ice > 0 && inp.hop && !pr.hop) { k.ice = Math.max(0, k.ice - 0.22); this.emit('crack', k); }   // hopping cracks the ice sooner
     // --- slipstream: stay right behind someone for a moment and get slung forward ---
     let tow = false; if (k.ground && k.v > 18 && k.boostT <= 0 && !spinning && !k.off && !k.finish) { const sn = Math.sin(k.yaw), cs = Math.cos(k.yaw); for (const o of this.karts) { if (o === k || o.finish || o.v < 15 || o.hide > 0) continue; const dx = o.x - k.x, dz = o.z - k.z, f = dx * sn + dz * cs; if (f > 3 && f < 15 && Math.abs(dx * cs - dz * sn) < 1.7) { tow = true; break; } } }
     k.draft = tow ? k.draft + DT : Math.max(0, k.draft - 2 * DT); if (k.draft > (k.bot ? 2.6 : 1.2)) { k.draft = 0; this.boost(k, 0.9, 7); this.emit('draft', k); }
     // --- speed ---
     const boosting = k.boostT > 0; if (boosting) k.boostT -= DT;
     let top = this.topSpeed(k), acc = 15 + k.stats.accel;
-    if (boosting) { top += k.boostP; acc = 48; } else if (k.off && k.ground) top *= 0.52;
+    if (boosting) { top += k.boostP; acc = 48; } else if (flying) { top += 8; acc = 40; } else if (k.off && k.ground) top *= 0.52;
     if (boosting && k.off && k.ground) top *= 0.9;
     let surf = null; if (k.ground) for (const q of p.patches) { const d = wrapN(k.s - q.i0, p.n); if (d > 0 && d < q.len && Math.abs(k.lat - q.lat) < q.half) surf = q.type; }
     k.surf = surf; if (surf && !boosting) top *= surf === 'mud' ? 0.62 : surf === 'water' ? 0.8 : 1;
     let want = spinning || k.revDead > 0 ? 0 : boosting ? 1 : inp.gas;
-    if (spinning) k.v *= 1 - 2.2 * DT;
-    else if (k.ground || boosting) {
+    if (spinning) k.v *= 1 - (k.ice > 0 ? 0.7 : 2.2) * DT;
+    else if (k.ground || boosting || flying) {
       if (brake && !boosting) k.v = k.v > 0.5 ? k.v - 38 * DT : Math.max(-10, k.v - 14 * DT);
       else if (want > 0) { if (k.v < top) k.v = Math.min(top, k.v + acc * want * (k.v < 0 ? 3 : 1.15 - 0.75 * Math.max(0, k.v / top)) * DT); }
       else k.v -= Math.sign(k.v) * Math.min(Math.abs(k.v), 9 * DT);
@@ -187,7 +193,7 @@ export class World {
     const sf = clamp(Math.abs(k.v) / 9, 0, 1) * Math.sign(k.v || 1), grip = (this.def.slippery ? 0.9 : 1) * (surf === 'ice' ? 0.55 : 1);
     let turn = k.drift ? (k.drift * 1.15 + k.steer * 0.95) : k.steer * (1.55 + k.stats.turn) * grip;
     if (brake && k.v > 6) turn *= 1.35;
-    if (!k.ground && !k.drift) turn *= 0.6;
+    if (!k.ground && !k.drift && !flying) turn *= 0.6;
     if (!spinning) k.yaw -= turn * sf * DT;
     const slipT = k.drift ? k.drift * (0.42 + 0.16 * k.steer * k.drift) : k.steer * 0.1;
     k.slip += (slipT - k.slip) * Math.min(1, DT * 7);
@@ -208,12 +214,13 @@ export class World {
     }
     if (k.stuck > 0) k.stuck -= DT;
     // --- vertical ---
-    if (k.ground) {
+    if (flying) { k.ground = false; k.air = 0; k.vy = 0; k.y += (L.y + HOVER - k.y) * Math.min(1, DT * 6); }   // the carpet floats over everything on the road
+    else if (k.ground) {
       const gap = k.y - L.y;
       if (gap > 0.35) { k.ground = false; k.air = 0; }
       else { k.vy = clamp((L.y - k.y) / DT, -12, 9); k.y = L.y; }
     }
-    if (!k.ground) {
+    if (!k.ground && !flying) {
       k.vy -= GRAV * DT; k.y += k.vy * DT; k.air += DT;
       if (k.y <= L.y) {
         k.y = L.y; k.ground = true;
@@ -262,13 +269,29 @@ export class World {
     if (it.startsWith('chili')) { this.boost(k, pow ? 2 : 1.4, 11); this.emit('use', k, { it }); return; }
     if (it === 'dome') { k.shield = pow ? 11 : 7; k.tiny = 0; this.emit('use', k, { it }); return; }
     if (it === 'ghost') { k.hide = pow ? 7 : 4.5; this.emit('use', k, { it }); return; }
+    if (it === 'carpet') { this.endDrift(k); k.fly = pow ? 4.6 : 3.4; k.ground = false; this.emit('use', k, { it }); return; }
+    if (it === 'magnet') {                  // pulls dates off the road, and two out of every pocket nearby
+      k.mag = pow ? 9 : 6; this.emit('use', k, { it }); if (this.client) return;
+      for (const o of this.karts) if (o !== k && !o.finish && o.hide <= 0 && o.shield <= 0 && o.dates && Math.hypot(o.x - k.x, o.z - k.z) < 24) { const n = Math.min(2, o.dates); o.dates -= n; k.dates = Math.min(10, k.dates + n); this.emit('steal', o, { by: k.kid, n }); }
+      return;
+    }
+    if (it === 'drum') {                    // one beat throws everybody close by and knocks out whatever was chasing
+      k.tnt = 0; this.emit('use', k, { it }); if (this.client) return; const R = pow ? DRUM_R + 4 : DRUM_R;
+      for (const o of this.karts) { const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz); if (o === k || o.finish || o.hide > 0 || d > R || Math.abs(o.y - k.y) > 3.5) continue; if (!this.hurt(o, 'drum', k.kid)) { o.kx += dx / (d || 1) * 11; o.kz += dz / (d || 1) * 11; } }
+      for (const s of this.shots) if (s.owner !== k.kid && Math.hypot(s.x - k.x, s.z - k.z) < R + 3) s.dead = true;
+      return;
+    }
     if (this.client) return;                // the server spawns everything other racers can touch
     if (it === 'sand') { this.applySand(k.kid, pow ? 5 : 3.5); return; }
     let target = -1;
     if (it === 'meteor' || it === 'rocket') { const a = this.aim ? this.aim(k) : this.order[k.rank - 2]; target = a && !a.finish && a.hide <= 0 ? a.kid : -1; }
     if (it === 'storm') { const a = this.order.find(o => !o.finish && o !== k); target = a ? a.kid : -1; }
-    const drop = DROPS.has(it), lob = drop && up, rear = !lob && (drop || (it === 'melon' && back)), d = rear ? -3.4 : 3;
-    const s = { id: k.kid * 1000 + (this.pid++ % 1000), type: it, owner: k.kid, x: k.x + Math.sin(k.yaw) * d, z: k.z + Math.cos(k.yaw) * d, y: k.y, yaw: k.yaw + (rear ? Math.PI : 0), hint: k.hint, target, pow, v: lob ? Math.max(0, k.v) + 21 : { meteor: 46, rocket: 53, melon: 50, storm: 58 }[it] || 0 }; if (lob) s.fly = LOB;
+    if (it === 'bomb') {                    // three firecrackers fan out and go off where they land
+      for (let i = 0; i < 3; i++) { const a = k.yaw + (back ? Math.PI : 0) + (i - 1) * 0.2; this.spawnShot({ id: k.kid * 1000 + (this.pid++ % 1000), type: it, owner: k.kid, x: k.x + Math.sin(a) * 1.6, z: k.z + Math.cos(a) * 1.6, y: k.y, yaw: a, hint: k.hint, target: -1, pow, v: back ? 13 : Math.max(0, k.v) + (i === 1 ? 22 : 17), fly: LOB, n: i }); }
+      return;
+    }
+    const drop = DROPS.has(it), lob = drop && up, rear = !lob && (drop || ((it === 'melon' || it === 'ice') && back)), d = rear ? -3.4 : 3;
+    const s = { id: k.kid * 1000 + (this.pid++ % 1000), type: it, owner: k.kid, x: k.x + Math.sin(k.yaw) * d, z: k.z + Math.cos(k.yaw) * d, y: k.y, yaw: k.yaw + (rear ? Math.PI : 0), hint: k.hint, target, pow, v: lob ? Math.max(0, k.v) + 21 : { meteor: 46, rocket: 53, melon: 50, storm: 58, ice: 52, slipper: 52 }[it] || 0 }; if (lob) s.fly = LOB; if (it === 'slipper') { s.lane = k.lat; s.last = k.again ? 1 : 0; k.again = 0; }
     this.spawnShot(s);
   }
   spawnShot(s) { this.shots.push({ ...s, t: 0, L: {} }); this.emit('shot', this.byId(s.owner), { s: { ...s }, it: s.type }); }
@@ -280,13 +303,16 @@ export class World {
       s.t += DT; if (s.t > (s.v ? 12 : 40)) { s.dead = true; continue; }
       if (s.fly > 0) {                      // lobbed forward: a short arc, then it lies where it lands
         const L = locate(p, s.x, s.z, s.hint, s.L); s.hint = L.i; s.fly -= DT; s.x += Math.sin(s.yaw) * s.v * DT; s.z += Math.cos(s.yaw) * s.v * DT; const lim = L.hw + (L.lat > 0 ? L.sR : L.sL) - 1; if (Math.abs(L.lat) > lim) { const sg = Math.sign(L.lat), o = Math.abs(L.lat) - lim; s.x += L.tz * sg * o; s.z -= L.tx * sg * o; }
-        const u = Math.max(0, s.fly / LOB); s.y = L.y + 11 * u * (1 - u) + u; if (s.fly <= 0) { s.fly = 0; s.v = 0; }
+        const u = Math.max(0, s.fly / LOB); s.y = L.y + 11 * u * (1 - u) + u; if (s.fly <= 0) { s.fly = 0; s.v = 0; if (s.type === 'bomb' && !this.client) { s.dead = true; this.blast(s, s.pow ? 5.8 : 4.6); } }
       } else if (s.v) {
         const L = locate(p, s.x, s.z, s.hint, s.L); s.hint = L.i;
-        if (s.type !== 'melon') {
+        if (s.type === 'slipper' && s.t > TURN) {   // comes back to whoever threw it
+          const o = this.byId(s.owner), d = o ? Math.hypot(o.x - s.x, o.z - s.z) : 0; if (!o || s.t > 4) { s.dead = true; continue; } s.yaw = Math.atan2(o.x - s.x, o.z - s.z);
+          if (d < 2.4 && !this.client) { s.dead = s.caught = true; if (!s.last && !o.item && o.roll <= 0 && !o.finish) { o.item = 'slipper'; o.itemN = 1; o.again = 1; this.emit('got', o); this.emit('catch', o); } continue; }
+        } else if (s.type !== 'melon' && s.type !== 'ice') {
           const tg = s.target >= 0 ? this.byId(s.target) : null; let ax, az;
           if (tg && Math.abs(wrapN(tg.s - L.s, p.n)) < 12) { ax = tg.x; az = tg.z; }
-          else { const i = (L.i + 6) % p.n; ax = p.x[i]; az = p.z[i]; }
+          else { const i = (L.i + 6) % p.n, q = s.lane || 0; ax = p.x[i] - p.tz[i] * q; az = p.z[i] + p.tx[i] * q; }
           s.yaw += clamp(angDiff(Math.atan2(ax - s.x, az - s.z), s.yaw), -(s.type === 'rocket' ? 8 : 5) * DT, (s.type === 'rocket' ? 8 : 5) * DT);
           const lim = L.hw + (L.lat > 0 ? L.sR : L.sL); if (Math.abs(L.lat) > lim) { const sg = Math.sign(L.lat), o = Math.abs(L.lat) - lim; s.x += L.tz * sg * o; s.z -= L.tx * sg * o; }
         } else if (Math.abs(L.lat) > L.hw + (L.lat > 0 ? L.sR : L.sL) - 0.8) {
@@ -296,11 +322,11 @@ export class World {
       }
       if (this.client) continue;
       for (const k of this.karts) {
-        if (s.dead || k.hide > 0 || (k.kid === s.owner && s.t < 1.2) || k.finish) continue;
-        const r = s.type === 'honey' ? (s.pow ? 2.6 : 2) : s.type === 'storm' ? 3 : 2.1;
+        if (s.dead || k.hide > 0 || (k.kid === s.owner && (s.t < 1.2 || s.type === 'slipper')) || k.finish) continue;
+        const r = s.type === 'honey' ? (s.pow ? 2.6 : 2) : s.type === 'storm' ? 3 : s.type === 'slipper' ? 2.5 : 2.1;
         if (Math.abs(k.y - s.y) < 1.8 && (k.x - s.x) ** 2 + (k.z - s.z) ** 2 < r * r) {
           if (s.type === 'storm' && k.kid !== s.target && s.target >= 0) continue;
-          s.dead = true; if (s.type === 'tnt' && !(k.shield > 0 || k.safe > 0 || k.spin > 0 || k.tnt > 0)) { k.tnt = TNT_T; k.tntN = 0; k.tntBy = s.owner; this.emit('tnt', k, { by: s.owner }); break; }
+          s.dead = true; if (s.type === 'bomb') { this.blast(s, s.pow ? 5.8 : 4.6); break; } if (s.type === 'tnt' && !(k.shield > 0 || k.safe > 0 || k.spin > 0 || k.tnt > 0)) { k.tnt = TNT_T; k.tntN = 0; k.tntBy = s.owner; this.emit('tnt', k, { by: s.owner }); break; }
           this.hurt(k, s.type, s.owner);
           const area = { storm: 6, barrel: 5, meteor: 4.5, elixir: s.pow ? 4 : 0, tnt: 3 }[s.type];
           if (area) { this.emit('boom', null, { s: { x: s.x, y: s.y, z: s.z, type: s.type } }); for (const o of this.karts) if (o !== k && !o.finish && o.hide <= 0 && (o.kid !== s.owner || s.type === 'barrel' || s.type === 'tnt') && Math.hypot(o.x - s.x, o.z - s.z) < area && Math.abs(o.y - s.y) < 3) this.hurt(o, s.type, s.owner); }
@@ -309,10 +335,13 @@ export class World {
     }
     if (this.shots.some(s => s.dead)) { for (const s of this.shots) if (s.dead && !this.client) this.emit('pop', null, { id: s.id, s: { x: s.x, y: s.y, z: s.z, type: s.type } }); this.shots = this.shots.filter(s => !s.dead); }
   }
+  /** A firecracker goes off: everyone close by is hit, except the one who threw it. */
+  blast(s, r) { this.emit('boom', null, { s: { x: s.x, y: s.y, z: s.z, type: s.type } }); for (const o of this.karts) if (o.kid !== s.owner && !o.finish && o.hide <= 0 && Math.hypot(o.x - s.x, o.z - s.z) < r && Math.abs(o.y - s.y) < 3) this.hurt(o, s.type, s.owner); }
   /** returns true when a shield or grace period absorbed the hit */
   hurt(k, it, by) {
     k.tnt = 0; if (k.shield > 0) { k.shield = 0; k.safe = 1; this.emit('block', k); return true; }
-    if (k.safe > 0 || k.spin > 0 || k.hide > 0) return true;
+    if (k.safe > 0 || k.spin > 0 || k.ice > 0 || k.hide > 0) return true;
+    k.fly = 0; if (it === 'ice') { k.ice = 1.7; k.safe = 3.4; k.boostT = 0; k.v *= 0.8; k.dates = Math.max(0, k.dates - 1); this.endDrift(k); this.emit('hit', k, { it, by }); return false; }   // slides on, frozen solid, until it melts
     if (it === 'elixir') { k.tiny = 5; k.spin = 0.6; k.safe = 2; k.boostT = 0; k.v *= 0.6; this.endDrift(k); this.emit('hit', k, { it, by }); return false; }   // shrinks instead of a full spin-out
     k.spin = it === 'storm' ? 1.7 : 1.2; k.safe = k.spin + 1.6; k.boostT = 0; k.v *= 0.35; k.dates = Math.max(0, k.dates - 3); this.endDrift(k);
     if (it !== 'honey' && it !== 'hazard' && k.ground) { k.vy = it === 'storm' || it === 'tnt' ? 10 : 7; k.ground = false; k.air = -1; }
@@ -322,7 +351,7 @@ export class World {
     const lists = [['crates', 1.9, 5], ['dates', 1.7, 8]];
     for (const [name, r, wait] of lists) this[name].forEach((c, idx) => {
       if (c.off > 0) { c.off -= DT; return; }
-      for (const k of this.karts) if (!k.finish && Math.abs(k.y - c.y) < 2.5 && (k.x - c.x) ** 2 + (k.z - c.z) ** 2 < r * r) {
+      for (const k of this.karts) if (!k.finish && Math.abs(k.y - c.y) < 2.5 && (k.x - c.x) ** 2 + (k.z - c.z) ** 2 < (k.mag > 0 && name === 'dates' ? 64 : r * r)) {
         c.off = wait;
         if (name === 'crates') { if (!k.item && k.roll <= 0) k.roll = 1.1; this.emit('crate', k, { i: idx }); }
         else { k.dates = Math.min(10, k.dates + 1); this.emit('date', k, { i: idx }); }
@@ -362,7 +391,9 @@ export class World {
       inp.hop = true; inp.brake = 0; inp.gas = 1; inp.steer = clamp((-err * 60 / Math.max(look, 1) / 1.6 - k.drift * 1.15) / 0.95, -1, 1);
       if (k.meter > 0.62 + (1 - ai.skill) * 2 && this.diff > 0) inp.turbo = !k.prev.turbo;
     }
+    if (k.ice > 0 && ai.skill > 0.93) inp.hop = this.tick % 16 < 8;
     if (k.tnt > 0 && ai.skill > 0.915 && !k.drift) inp.hop = k.ground && !k.prev.hop;   // most bots know to hop it off
+    if (k.item === 'drum' && ai.useT > 0 && ai.useT < 0.5 && !this.karts.some(o => o !== k && !o.finish && Math.hypot(o.x - k.x, o.z - k.z) < DRUM_R - 2) && (ai.hold = (ai.hold || 0) + DT) < 12) ai.useT = 0.5; else if (k.item !== 'drum') ai.hold = 0;   // saves the drum for company
     if (k.item && (ai.useT -= DT) <= 0) { inp.item = !k.prev.item; ai.useT = 1.5 + this.rand() * 4; }
     if (k.v < 3) { ai.slow = (ai.slow || 0) + DT; if (ai.slow > 1.8) { ai.slow = 0; k.yaw = Math.atan2(p.tx[k.hint], p.tz[k.hint]); k.v = 8; } } else ai.slow = 0;
   }
@@ -370,7 +401,7 @@ export class World {
   // ---------------- network ----------------
   pack(k) {
     const r = v => Math.round(v * 100) / 100;
-    const fl = (k.ground ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (k.shield > 0 ? 4 : 0) | (k.off ? 8 : 0) | (k.finish ? 16 : 0) | (k.hide > 0 ? 32 : 0) | (k.bot ? 64 : 0) | (k.tnt > 0 ? 128 : 0) | (k.tiny > 0 ? 256 : 0);
+    const fl = (k.ground ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (k.shield > 0 ? 4 : 0) | (k.off ? 8 : 0) | (k.finish ? 16 : 0) | (k.hide > 0 ? 32 : 0) | (k.bot ? 64 : 0) | (k.tnt > 0 ? 128 : 0) | (k.tiny > 0 ? 256 : 0) | (k.ice > 0 ? 512 : 0) | (k.fly > 0 ? 1024 : 0) | (k.mag > 0 ? 2048 : 0);
     return [k.kid, r(k.x), r(k.y), r(k.z), r(k.yaw % (Math.PI * 2)), r(k.v), r(k.slip), r(k.prog), fl, k.drift, r(Math.max(0, k.spin)), k.dates, r(k.steer)];
   }
   /** Exact state for the kart's own driver. */
@@ -389,7 +420,7 @@ export class World {
   applyState(a) {
     const k = this.byId(a[0]); if (!k || k.local) return;
     k.net = { x: a[1], y: a[2], z: a[3], yaw: a[4], v: a[5], t: 0 }; k.slipN = a[6]; k.prog = a[7];
-    const fl = a[8]; k.ground = !!(fl & 1); k.boostT = fl & 2 ? 0.3 : 0; k.boostP = 8; k.shield = fl & 4 ? 0.5 : 0; k.off = !!(fl & 8); k.hide = fl & 32 ? 0.5 : 0; k.bot = !!(fl & 64); k.tnt = fl & 128 ? 0.8 : 0; k.tiny = fl & 256 ? 0.5 : 0;
+    const fl = a[8]; k.ground = !!(fl & 1); k.boostT = fl & 2 ? 0.3 : 0; k.boostP = 8; k.shield = fl & 4 ? 0.5 : 0; k.off = !!(fl & 8); k.hide = fl & 32 ? 0.5 : 0; k.bot = !!(fl & 64); k.tnt = fl & 128 ? 0.8 : 0; k.tiny = fl & 256 ? 0.5 : 0; k.ice = fl & 512 ? 0.5 : 0; k.fly = fl & 1024 ? 0.5 : 0; k.mag = fl & 2048 ? 0.5 : 0;
     k.drift = a[9]; k.spin = a[10]; k.dates = a[11]; k.steer = a[12]; k.lap = Math.max(k.lap, Math.floor(k.prog / this.path.n));
   }
   stepRemote(k) {
@@ -415,7 +446,7 @@ export class World {
   }
 }
 /** Raise this whenever racers, items or driving rules change: a game and a server with different rules cannot race together. */
-export const RULES = 5;
+export const RULES = 6;
 
 // ---- cups: 3 points for the winner, 2 for the runner-up, 1 for everyone else ----
 export const cupPts = place => [3, 2][place - 1] || 1;
@@ -425,6 +456,6 @@ export function cupAdd(tab, keys, i) {
 }
 /** Entrants by points. Equal points: better places over the whole cup, then the better last race. */
 export const cupOrder = (tab, keys) => [...keys].sort((a, b) => tab[b].pts - tab[a].pts || tab[a].sum - tab[b].sum || tab[a].last - tab[b].last);
-export const NET_EVENTS = new Set(['use', 'shot', 'sand', 'hit', 'block', 'crate', 'date', 'pop', 'boom', 'finish', 'lap', 'bump', 'tnt', 'shake']);
+export const NET_EVENTS = new Set(['use', 'shot', 'sand', 'hit', 'block', 'crate', 'date', 'pop', 'boom', 'finish', 'lap', 'bump', 'tnt', 'shake', 'steal', 'catch']);
 export function stats(c, kart = 0) { const a = CHARS[c], b = KARTS[kart] || KARTS[0]; return { id: a.id, speed: a.speed + b.speed, accel: a.accel + b.accel, turn: a.turn + b.turn }; }
 export function wrapN(d, n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; }

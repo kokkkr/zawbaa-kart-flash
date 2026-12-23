@@ -26,6 +26,13 @@ def box():      # wooden crate: loose boards in a heavy frame, brass corners, a 
         for y in (-1, 1):
             for z in (-1, 1): m.ball(GOLD, (x * .63, y * .63, z * .63), .155, n=.5, U=6, W=4)
     return m
+def panel():    # one whole side of the crate, facing +z; it comes off in one piece, then snaps into boards
+    m = Model(); B = 0x8a4f22; at = lambda z: lambda x, y: (x, y, z)
+    for i, x in enumerate((-.4, 0, .4)): m.ball(WOOD[i], (x, 0, 0), (.185, .6, .05), n=.2, U=8, W=4)
+    for y in (-.6, .6): m.ball(B, (0, y, 0), (.6, .1, .1), n=.25, U=8, W=4)
+    ask(m, at(.09), .125, 0x5a2c0c, 7, 4); return ask(m, at(.17))
+def corner():   # its brass corner
+    return Model().ball(GOLD, (0, 0, 0), .165, n=.5, U=6, W=4)
 def plank():    # a piece of a broken crate, snapped at one end
     m = Model(); m.ball(0xc98645, (0, -.06, 0), (.18, .42, .05), n=.2, U=8, W=4)
     for x, h in ((-.12, .2), (0, .3), (.11, .13)): prism(m, 0xe6b877, [(-.07, 0), (.07, 0), (.01, h)], (x, .3, 0), .045)
@@ -112,9 +119,57 @@ def elixir():   # round flask of swirling brew with a cork
     m.ball(0xb9793f, (0, .72, 0), (.15, .15, .15), n=.6, U=8, W=6); m.ball(WHITE, (-.24, .06, .37), (.1, .14, .04), (0, -30, 25), U=8, W=5); prism(m, CREAM, star(.2, .5, 5), (.06, -.24, .52), .02)
     for x, y, z, r in ((.2, -.02, .44, .06), (.32, .1, .3, .045), (-.36, -.24, .36, .05)): m.ball(0xd8fff4, (x, y, z), r, U=7, W=5)
     return m
+def slipper():  # plastic flip-flop with an angry face; it comes back
+    k = Skin(900, .03); k.c(0x1fa7c9, (0, 0, -.52), (0, 0, .46), .33, .4, .1).cut(0x1fa7c9, (0, .5, 0), (1, .42, 1.4), k=.03).cut(0x1b6f9c, (0, -.5, 0), (1, .42, 1.4), k=.03).dab(0xfff0c9, (0, .12, -.05), (.3, .06, .85), soft=.35); m = Model().skin(k)
+    for s in (-1, 1): m.tube(0xff4f7b, [[0, .1, .5], [s * .14, .3, .32], [s * .34, .3, .02], [s * .36, .02, -.22]], .085, .075, 8, 6)
+    m.ball(0xffc02e, (0, .2, .48), (.1, .09, .1), U=8, W=5)
+    for s in (-1, 1): m.ball(WHITE, (s * .15, .4, .3), (.12, .14, .1)); m.ball(INK, (s * .13, .41, .39), (.055, .07, .03)); m.tube(INK, [[s * .03, .5, .37], [s * .27, .6, .28]], .035, seg=4)
+    return m
+def bomb():     # holiday firecracker: a paper ball with a twisted top and a lit fuse
+    k = Skin(800, .03); k.e(0xe6313c, (0, -.1, 0), (.52, .5, .52)).c(0xe6313c, (0, .2, 0), (0, .5, 0), .2, .13, .12).c(0xffd23f, (0, .54, 0), (0, .74, 0), .1, .3, .05).cut(0xc98a12, (0, .98, 0), (.24, .2, .24), k=.03); m = Model().skin(k)
+    for i in range(6): a = i * 1.047; m.tube(0xffd23f, [[math.sin(a) * r, y, math.cos(a) * r] for r, y in ((.2, .34), (.44, .14), (.53, -.1), (.44, -.36))], .035, seg=7, U=4)
+    m.tube(0x2b7fd0, [[math.cos(a) * .17, .48, math.sin(a) * .17] for a in np.linspace(0, 6.283, 9)[:-1]], .055, seg=12, U=5, closed=True); m.tube(0xe8d9b0, [[0, .7, 0], [.06, .9, .03], [-.03, 1.04, .05]], .04, seg=5)
+    for s in (-1, 1): m.ball(WHITE, (s * .16, .02, .45), (.11, .14, .08)); m.ball(INK, (s * .14, .01, .52), (.05, .07, .03))
+    m.tube(0x6d0f17, [[-.14, -.22, .5], [0, -.28, .51], [.14, -.22, .5]], .035, seg=5); return m.ball(0xffe36a, (-.03, 1.1, .05), (.13, .15, .13), n=1.6, U=8, W=6)
+def ice():      # shivering ice cube under a cap of snow
+    m = Model(); m.ball(0x8fdcf7, (0, 0, 0), (.6, .56, .6), n=.28, U=16, W=10); k = Skin(500, .04); k.e(0xffffff, (0, .56, 0), (.62, .16, .62)).e(0xffffff, (.32, .44, .42), (.18, .2, .2)).e(0xffffff, (-.44, .42, .3), (.16, .24, .2)).e(0xffffff, (.4, .44, -.36), (.18, .22, .2)); m.skin(k)
+    for x, z, h in ((-.12, .6, .34), (.5, .2, .3), (-.55, -.2, .34)): m.tube(0xe9fbff, [[x, .44, z], [x, .44 - h, z]], .07, .012, 4, 5)
+    for a, x, y in ((0, .34, -.3), (90, -.3, .1), (180, .2, -.1), (270, .1, .2)): m.ball(0xe9fbff, rot((0, a, 0)) @ np.array([x, y, .585]), (.14, .05, .03) if a % 180 == 0 else (.03, .05, .14), (0, 0, 35 if a % 180 == 0 else 0), U=7, W=4)
+    for s in (-1, 1): m.ball(WHITE, (s * .19, .08, .58), (.13, .15, .07)); m.ball(INK, (s * .17, .06, .635), (.055, .07, .03)); m.tube(0x2f7fa8, [[s * .08, .27, .62], [s * .3, .24, .6]], .032, seg=3)
+    return m.tube(0x2f7fa8, [[-.2, -.24, .61], [-.1, -.17, .62], [0, -.24, .62], [.1, -.17, .62], [.2, -.24, .61]], .034, seg=10)
+def magnet():   # fat horseshoe magnet, open end up
+    pts = [(-.44, .62, 0), (-.46, .1, 0), (-.36, -.3, 0), (0, -.52, 0), (.36, -.3, 0), (.46, .1, 0), (.44, .62, 0)]; m = Model(); m.tube(0xe2283a, pts, .215, seg=22, U=10)
+    for s in (-1, 1):
+        m.tube(0xe6edf5, [(s * .445, .5, 0), (s * .44, .86, 0)], .235, seg=3, U=10); m.ball(0xe6edf5, (s * .44, .86, 0), (.235, .05, .235), U=10, W=4)
+        m.tube(0xffe36a, [(s * .4, 1.02, .05), (s * .52, 1.14, .05), (s * .38, 1.24, .05), (s * .5, 1.4, .05)], .045, .02, 6, 4)
+        m.ball(WHITE, (s * .17, -.34, .2), (.12, .14, .07)); m.ball(INK, (s * .15, -.32, .265), (.055, .065, .02))
+    return m.tube(0x7a0d18, [(-.12, -.56, .2), (0, -.61, .21), (.12, -.56, .2)], .03, seg=5)
+def drum():     # tabla: goblet drum with a tight skin, brass rims and inlaid diamonds
+    k = Skin(900, .035); k.e(0x13808c, (0, .22, 0), (.56, .46, .56)).c(0x13808c, (0, -.05, 0), (0, -.55, 0), .24, .22, .12).c(0x13808c, (0, -.62, 0), (0, -.78, 0), .22, .4, .1).cut(0x13808c, (0, 1.05, 0), (1, .5, 1), k=.02).cut(0x0b4a52, (0, -1.22, 0), (1, .42, 1), k=.02); m = Model().skin(k); ring = lambda r, y, t, c=GOLD: m.tube(c, [[r * math.cos(a), y, r * math.sin(a)] for a in np.linspace(0, 6.283, 13)[:-1]], t, seg=20, U=5, closed=True)
+    ring(.5, .54, .075); ring(.27, -.3, .05); ring(.42, -.77, .055); m.ball(CREAM, (0, .55, 0), (.48, .06, .48), U=18, W=5); m.ball(0xd9a066, (0, .595, 0), (.2, .035, .2), U=12, W=4)
+    for i in range(8): a = i * .7854; prism(m, [CREAM, 0xff9d2e][i % 2], [(0, -.17), (.12, 0), (0, .17), (-.12, 0)], (math.sin(a) * .55, .2, math.cos(a) * .55), .03, (0, math.degrees(a), 0))
+    return m
+def carpet():   # flying carpet at full size: 2.5 wide, 3.6 long, tassels at both ends
+    m = Model(); W, L = 2.5, 3.6; h = lambda z: .13 * math.sin(z / L * 9.4) + .16 * max(0, abs(z) / L * 2 - .72) ** 1 * 2; P = lambda i, j, d, X=11, Z=17: [(i / X - .5) * W, h((j / Z - .5) * L) + d, (j / Z - .5) * L]
+    X, Z = 11, 17
+    def col(i, j):
+        a, b = abs(i - (X - 1) / 2), abs(j - (Z - 1) / 2)
+        if a > 4 or b > 7: return 0xffc02e
+        if a > 3 or b > 6: return 0x2b1f7a
+        q = a / 3.4 + b / 5.6
+        return 0xfff0c9 if q < .3 else 0x19b5a5 if q < .62 else 0xffc02e if q < .82 else 0xc21f4e
+    for d, s, X, Z in ((-.045, -1, 1, 12), (.045, 1, 11, 17)):
+        V, N, C, T = [], [], [], []
+        for i in range(X):
+            for j in range(Z): k = len(V); V += [P(i, j, d, X, Z), P(i + 1, j, d, X, Z), P(i + 1, j + 1, d, X, Z), P(i, j + 1, d, X, Z)]; N += [[0, s, 0]] * 4; C += [rgb(col(i, j) if s > 0 else 0x7a1638)] * 4; T += [[k, k + 1, k + 2], [k, k + 2, k + 3]]
+        m.put(np.array(V, float), np.array(N, float), np.array(C), T)
+    for s in (-1, 1):
+        y = h(s * L / 2); m.tube(0xffc02e, [[-W / 2, y, s * L / 2], [W / 2, y, s * L / 2]], .07, seg=6, U=5); m.tube(0xffc02e, [P(0 if s < 0 else X, j, 0) for j in range(0, Z + 1, 2)] + [P(0 if s < 0 else X, Z, 0)], .06, seg=18, U=4)
+        for i in range(7): x = (i / 6 - .5) * (W - .2); m.tube(0xfff0c9, [[x, y, s * L / 2], [x * 1.04, y - .05, s * (L / 2 + .2)], [x * 1.06, y - .13, s * (L / 2 + .36)]], .06, .03, 3, 4)
+    return m
 OUT = os.path.join(ROOT, 'public', 'js', 'items.js'); only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else None   # ONLY=box,plank keeps the rest as they are
 out = json.loads(open(OUT).read().split('export default ')[1].rstrip(';\n')) if only else {}
-for f in (box, plank, qmark, date, chili, meteor, melon, honey, jar, barrel, storm, ghost, sand, dome, rocket, tnt, elixir):
+for f in (box, plank, qmark, date, chili, meteor, melon, honey, jar, barrel, storm, ghost, sand, dome, rocket, tnt, elixir, panel, corner, slipper, bomb, ice, magnet, drum, carpet):
     if only and f.__name__ not in only: continue
     out[f.__name__] = f().out(); print('ITEM', f.__name__, out[f.__name__]['t'])
 open(OUT, 'w').write('// Generated by tools/items.py\nexport default ' + json.dumps(out, separators=(',', ':')) + ';\n'); print('DONE')

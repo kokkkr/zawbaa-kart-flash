@@ -1,12 +1,12 @@
 {
   "name": "zawbaa-kart",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node server/server.js",
     "app": "electron .",
-    "test": "node test/sim.js && node test/net.js",
+    "test": "node test/sim.js && node test/items.js && node test/net.js",
     "shots": "electron test/shots.cjs",
     "build": "node build.js"
   },
