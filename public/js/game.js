@@ -29,7 +29,7 @@ export class Stage {
     const w = innerWidth, H = innerHeight, k = this.retro ? 270 / H : this.dyn * this.scale * Math.min(devicePixelRatio, this.quality === 2 ? 1.5 : 1); this.r.setPixelRatio(1); this.w = Math.max(2, Math.round(w * k)); this.h = Math.max(2, Math.round(H * k)); this.r.setSize(this.w, this.h, false); this.r.domElement.style.imageRendering = this.retro ? 'pixelated' : 'auto';
   }
   frame(now) {
-    const cap = this.show?.menu ? 30 : this.cap; if (cap && now - this.last < 1000 / cap - 1.5) return; const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    const cap = this.show?.menu ? Math.min(this.cap || 60, 60) : this.cap; if (cap && now - this.last < 1000 / cap - 1.5) return; const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     if (now - this.fpsT > 500) { this.fps = this.frames * 1000 / (now - this.fpsT); this.frames = 0; this.fpsT = now; this.adapt(); } this.frames++;
     const t = performance.now(); this.r.info.reset(); this.show?.frame(dt); this.ms += (performance.now() - t - this.ms) * 0.05;
   }
@@ -42,12 +42,15 @@ export class Stage {
   }
 }
 
-/** Slow orbit around a bots-only race, used behind the menus. */
+/** A bots-only race behind the menus, filmed from in front of a kart with company; cuts to another one every few seconds. */
 export class Attract {
-  constructor(stage, track) { this.s = stage; this.menu = true; const def = TRACKS[track ?? Math.floor(Math.random() * TRACKS.length)]; this.w = new World(def, [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ kid: i, char: i, kart: i % 4, paint: i, bot: true })), { seed: Date.now() & 0xffff, laps: 999 }); this.w.tick = START - 30; for (const k of this.w.karts) k.tick = START - 30; this.rs = new RaceScene(this.w, Math.min(1, stage.quality)); this.cam = new T.PerspectiveCamera(58, 1, 0.3, 900); this.acc = 0; this.t = 0; this.f = new T.Vector3(); }
+  constructor(stage, track) { this.s = stage; this.menu = true; const def = TRACKS[track ?? Math.floor(Math.random() * TRACKS.length)]; this.w = new World(def, [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ kid: i, char: i, kart: i % 4, paint: i, bot: true })), { seed: Date.now() & 0xffff, laps: 999 }); this.w.tick = START - 30; for (const k of this.w.karts) k.tick = START - 30; this.rs = new RaceScene(this.w, Math.min(1, stage.quality)); this.cam = new T.PerspectiveCamera(46, 1, 0.3, 900); this.cam.setViewOffset(1000, 1000, 170, 0, 1000, 1000); this.acc = 0; this.t = 0; this.cut = 0; this.side = -1; this.f = new T.Vector3(); }
+  /** The kart with the most others close behind it makes the best picture. */
+  star() { let best = this.w.order[0], n = -1; for (const k of this.w.order) { const c = this.w.karts.filter(q => { const x = q.x - k.x, z = q.z - k.z, back = -(x * Math.sin(k.yaw) + z * Math.cos(k.yaw)); return q !== k && back > 0 && Math.hypot(x, z) < 20; }).length - (k.spin > 0 ? 9 : 0); if (c > n) { n = c; best = k; } } return best; }
   frame(dt) {
     this.acc += Math.min(dt, 0.05); this.t += dt; while (this.acc >= DT) { this.acc -= DT; snap(this.w); this.w.step(); this.w.events.length = 0; }
-    const k = this.w.order[2], a = this.t * 0.13; this.f.lerp(new T.Vector3(k.x, k.y, k.z), this.t < 0.1 ? 1 : Math.min(1, dt * 3)); this.cam.position.set(this.f.x + Math.sin(a) * 13, this.f.y + 6, this.f.z + Math.cos(a) * 13); this.cam.lookAt(this.f.x, this.f.y + 1, this.f.z); this.rs.update(dt, this.acc / DT, this.f); this.s.draw(this.rs.scene, this.cam);
+    this.rs.update(dt, this.acc / DT, this.f); if (this.t >= this.cut) { this.k = this.star(); this.cut = this.t + 9; this.side *= -1; this.yaw = this.k.yaw; }
+    const p = this.rs.karts[this.k.kid].root.position; this.yaw += angDiff(this.k.yaw, this.yaw) * Math.min(1, dt * 2.5); const a = this.yaw + this.side * (0.5 + Math.sin(this.t * 0.35) * 0.14); this.f.copy(p); this.cam.position.set(p.x + Math.sin(a) * 8, p.y + 2.5, p.z + Math.cos(a) * 8); this.cam.lookAt(p.x, p.y + 1.1, p.z); this.s.draw(this.rs.scene, this.cam);
   }
   end() { this.rs.dispose(); }
 }

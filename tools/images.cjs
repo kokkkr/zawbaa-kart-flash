@@ -11,5 +11,15 @@ app.whenReady().then(async () => {
     for (const t of await js('Object.keys(TH)')) { await save('cliff-' + t, `PT.cliffTex(TH.${t}.cliff,'#'+TH.${t}.cliff.lip.toString(16).padStart(6,'0'))`, 0.8); await save('sky-' + t, `PT.skyTex(TH.${t})`, 0.92); }
   }
   if (!only || only === 'tracks') for (const [i, id, ms] of [[0, 'oasis', 7000], [1, 'souq', 6500], [2, 'harbor', 9000], [3, 'snow', 7000], [4, 'sweets', 7000]]) { await js(`__zk.launch('quick',${i},[{char:${[0, 4, 6, 1, 3][i]},kart:${i % 4},paint:${i},hat:0}]);{const r=__zk.race,o=r.w.step.bind(r.w);r.w.step=()=>{for(const v of r.views)if(!v.k.finish)r.w.think(v.k);o()}}document.getElementById('hud').style.opacity=0;1`); await wait(ms); fs.writeFileSync(path.join(out, id + '.jpg'), (await w.webContents.capturePage()).resize({ width: 420, quality: 'best' }).toJPEG(80)); }
+  // One picture per game mode, taken from the game itself. The camera is ours, the race is real.
+  if (only === 'modes') {
+    const shot = async (n, ms) => { await wait(ms); fs.writeFileSync(path.join(out, `mode-${n}.jpg`), (await w.webContents.capturePage()).resize({ width: 960, quality: 'best' }).toJPEG(80)); }, L = (c, k, p) => `[{char:${c},kart:${k},paint:${p},hat:0}]`;
+    await js(`__zk.S.quality=2;__zk.stage.config(__zk.S);window.cine=(mode,track,look,ang,dist,h,hook)=>{__zk.launch(mode,track,look);const r=__zk.race,W=r.w,K=r.views[0].k;window.K=K;window.R=r;W.tick=236;for(const k of W.karts)k.tick=236;document.getElementById('hud').style.opacity=0;const o=W.step.bind(W);W.step=()=>{if(!K.finish)W.think(K);hook&&hook(W,K);o()};let y=K.yaw;r.camera=v=>{const F=window.F=window.lead?(W.tick>420&&window.F||W.order[1]):K,p=r.rs.karts[F.kid].root.position;y+=Math.atan2(Math.sin(F.yaw-y),Math.cos(F.yaw-y))*.2;const a=y+ang;v.cam.position.set(p.x+Math.sin(a)*dist,p.y+h,p.z+Math.cos(a)*dist);v.cam.lookAt(p.x,p.y+.9,p.z);v.cam.fov=46}};1`);
+    await js(`window.lead=1;cine('quick',1,${L(4, 2, 0)},.3,8.5,2.9);1`); await shot('quick', 3450);
+    await js(`cine('battle',3,${L(6, 1, 1)},-.35,8.5,3);1`); await wait(2700); await js(`{const p=R.rs.karts[F.kid].root.position;const x=p.x-Math.sin(F.yaw)*7+Math.cos(F.yaw)*2,z=p.z-Math.cos(F.yaw)*7-Math.sin(F.yaw)*2;R.rs.flash(x,p.y,z,0xff8a2a,4);R.rs.burst(x,p.y+1,z,[0xff6a1a,0xffd23f,0x443344],60,{sp:11,size:.9,life:.9,grow:1})}1`); await shot('battle', 130); await js('window.lead=0;1');
+    await js(`cine('trial',0,${L(1, 0, 3)},Math.PI-.5,7,2.2);1`); await shot('trial', 6500);
+    await js(`cine('practice',4,${L(8, 0, 2)},.75,6,1.7,(W,K)=>{K.inp.hop=W.tick%200<150});1`); await shot('practice', 7000);
+    await js(`__zk.menu();document.getElementById('hud').style.opacity='';{const N=['','',''];__zk.crown([[8,0],[3,1],[2,2]].map(([c,i])=>({kid:i,char:c,kart:0,paint:i,hat:0,name:'x',pts:9-i,got:[3,3,3,0]})),'',()=>{});document.getElementById('ui').style.opacity=0}1`); await shot('cup', 9500);
+  }
   console.log('images', fs.readdirSync(out).map(f => f + ' ' + fs.statSync(path.join(out, f)).size).join(', ')); app.exit(0);
 }).catch(e => { console.log('error', e); app.exit(1); });
