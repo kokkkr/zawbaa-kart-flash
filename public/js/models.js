@@ -73,7 +73,7 @@ outgoingLight+=directionalLights[0].color*(pow(nh,90.)*.45+pow(nh,18.)*.03)*lum;
   }; m.customProgramCacheKey = () => `dress${gloss}-${rim}-${fur}`; return m;
 }
 const vc = () => new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-export const solid = dress(vc(), { rim: 0.16 }), paintM = dress(vc(), { gloss: 1, rim: 0.3 }), skinM = dress(vc(), { gloss: 0.3, rim: 0.5, fur: 0.11 }), shiny = dress(vc(), { gloss: 0.8, rim: 0.45 });
+export const solid = dress(vc(), { rim: 0.16 }), paintM = dress(vc(), { gloss: 1, rim: 0.3 }), skinM = dress(vc(), { gloss: 0.3, rim: 0.5, fur: 0.11 }), woodM = dress(vc(), { gloss: 0.55, rim: 0.4, fur: 0.17 }), shiny = dress(vc(), { gloss: 0.8, rim: 0.45 });
 
 const INK = 0x1a1420;
 // Racers are sculpted by tools/characters.py; here they are just unpacked.

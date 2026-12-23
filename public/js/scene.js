@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { locate, hazardLat, angDiff } from './tracks.js';
 import { rng, DT } from './world.js';
-import { Builder, buildKart, model, shape, solid, shiny, look, dress, gateway } from './models.js';
+import { Builder, buildKart, model, shape, solid, shiny, woodM, look, dress, gateway } from './models.js';
 
 // g ground tint, cliff: rock strata colours + cap; tex picks the painted surfaces below
 export const THEMES = {
@@ -108,7 +108,7 @@ export class RaceScene {
     if (this.th.sea !== undefined) { const wt = this.waves = this.keep(canvasTex(256, 256, (g, S) => { const r = rng(8); g.fillStyle = '#e4eef2'; g.fillRect(0, 0, S, S); for (let i = 0; i < 46; i++) { const x = r() * S, y = r() * S, L = 16 + r() * 36; g.strokeStyle = i % 3 ? 'rgba(255,255,255,.75)' : 'rgba(20,90,140,.25)'; g.lineWidth = 2 + r() * 2.5; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + L / 2, y - 9, x + L, y); g.stroke(); } }, false)); wt.repeat.set(90, 90); const s = this.mesh(new T.PlaneGeometry(1400, 1400), this.keep(new T.MeshLambertMaterial({ color: this.th.seaC, map: wt, transparent: true, opacity: 0.93 }))); s.rotation.x = -Math.PI / 2; s.position.set((b.minx + b.maxx) / 2, this.th.sea, (b.minz + b.maxz) / 2); this.sea = s; }
   }
   instanced(name, list) {
-    if (!list.length) return null; const im = new T.InstancedMesh(model(name), name === 'box' || name === 'date' ? shiny : solid, list.length), o = new T.Object3D();
+    if (!list.length) return null; const im = new T.InstancedMesh(model(name), name === 'box' ? woodM : name === 'date' ? shiny : solid, list.length), o = new T.Object3D();
     list.forEach((e, i) => { o.position.set(e.x, e.y, e.z); o.rotation.set(0, e.r || 0, 0); o.scale.setScalar(e.s || 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.castShadow = this.q === 2; this.keep(im); this.scene.add(im); return im;
   }
   decor() {
@@ -143,6 +143,7 @@ export class RaceScene {
     this.padM = this.mesh(b.geo(), this.keep(new T.MeshBasicMaterial({ vertexColors: true })));
     this.crateM = this.instanced('box', w.crates.map(c => ({ ...c, y: c.y + 1.1 }))); this.dateM = this.instanced('date', w.dates.map(c => ({ ...c, y: c.y + 0.9 })));
     for (const m of [this.crateM, this.dateM]) if (m) m.frustumCulled = false;
+    if (this.crateM) { const N = this.many ? 96 : 64; this.woodI = new T.InstancedMesh(model('plank'), woodM, N); this.markI = new T.InstancedMesh(model('qmark'), shiny, 6); for (const m of [this.woodI, this.markI]) { m.frustumCulled = false; m.count = 0; this.keep(m); this.scene.add(m); } this.woods = []; this.marks = []; }
     this.haz = p.hazards.map(h => { const m = new T.Mesh(model(h.type), solid); m.rotation.order = 'YXZ'; m.castShadow = this.q === 2; this.scene.add(m); return m; });
     const sg = this.keep(new T.CircleGeometry(1.35, 12)); sg.rotateX(-Math.PI / 2); this.shadowG = sg; this.shadowMat = this.keep(new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: this.sh ? 0.2 : 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.hazSh = p.hazards.map(() => { const m = new T.Mesh(sg, this.shadowMat); this.scene.add(m); return m; });
@@ -230,6 +231,19 @@ export class RaceScene {
   }
   burst(x, y, z, colors, n, o) { for (let i = 0; i < n; i++) this.puff(x, y + 0.6, z, colors[i % colors.length], { sp: 6, vy: 4, g: 12, life: 0.7, size: 0.4, grow: 0, ...o }); }
 
+  /** A crate bursts: boards tumble along with the kart that hit it, and its question mark jumps out. k may be missing. */
+  smash(c, k) {
+    if (!this.woodI) return; const vx = k ? Math.sin(k.yaw) * k.v * 0.62 : 0, vz = k ? Math.cos(k.yaw) * k.v * 0.62 : 0, y = c.y + 1.1, n = this.many ? 12 : 15;
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * 0.5, s = 3 + Math.random() * 5; this.woods.push({ x: c.x + Math.cos(a) * 0.5, y: y + (Math.random() - 0.4) * 0.9, z: c.z + Math.sin(a) * 0.5, vx: vx + Math.cos(a) * s, vy: 4 + Math.random() * 6, vz: vz + Math.sin(a) * s, rx: Math.random() * 6, ry: a, rz: Math.random() * 6, wx: (Math.random() - 0.5) * 22, wz: (Math.random() - 0.5) * 22, g: c.y + 0.12, l: 1.25 + Math.random() * 0.4, s: 0.55 + Math.random() * 0.4 }); }
+    while (this.woods.length > this.woodI.instanceMatrix.count) this.woods.shift(); this.marks.push({ x: c.x, y: y + 0.3, z: c.z, vx: k ? Math.sin(k.yaw) * k.v * 0.93 : 0, vz: k ? Math.cos(k.yaw) * k.v * 0.93 : 0, t: 0 }); if (this.marks.length > 6) this.marks.shift();
+    this.flash(c.x, c.y, c.z, 0xffcf4a, 1.2); this.burst(c.x, c.y + 0.3, c.z, [0xe6b877, 0xb5722f, 0x8a4f22], 9, { vx: vx * 0.6, vz: vz * 0.6, size: 0.26, sp: 7 }); for (let i = 0; i < 5; i++) this.puff(c.x, c.y + 0.9, c.z, 0xe2c39a, { life: 0.7, size: 0.7, grow: 1.8, sp: 2.4, a: 0.55, vx: vx * 0.4, vz: vz * 0.4 }); this.burst(c.x, c.y + 0.6, c.z, [0xffd23f, 0xfff0a8], 7, { vx: vx * 0.9, vz: vz * 0.9, size: 0.22, hot: 1 });
+  }
+  debris(dt) {
+    const o = this.tmp, W = this.woods = this.woods.filter(q => (q.l -= dt) > 0), w = this.woodI, M = this.marks = this.marks.filter(q => (q.t += dt) < 0.85), m = this.markI; if (!w.count && !W.length && !m.count && !M.length) return;
+    W.forEach((q, i) => { q.vy -= 22 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (q.y < q.g && q.vy < 0) { q.y = q.g; q.vy *= -0.38; q.vx *= 0.6; q.vz *= 0.6; q.wx *= 0.5; q.wz *= 0.5; } q.rx += q.wx * dt; q.rz += q.wz * dt; o.position.set(q.x, q.y, q.z); o.rotation.set(q.rx, q.ry, q.rz); o.scale.setScalar(q.s * Math.min(1, q.l * 3)); o.updateMatrix(); w.setMatrixAt(i, o.matrix); }); w.count = W.length; w.instanceMatrix.needsUpdate = true;
+    M.forEach((q, i) => { const u = q.t / 0.85; q.x += q.vx * dt; q.z += q.vz * dt; o.position.set(q.x, q.y + 2.1 * (1 - (1 - u) ** 2), q.z); o.rotation.set(0, q.t * 13, 0); o.scale.setScalar(1.5 * pop(Math.min(1, u * 3)) * Math.min(1, (1 - u) * 4)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.count = M.length; m.instanceMatrix.needsUpdate = true;
+  }
+
   /** Points the shadow-casting sun at one player's surroundings. */
   aim(p) { if (this.sh) { this.sun.position.copy(p).add(this.sunO); this.sun.target.position.copy(p); this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld(); } }
   /** a = interpolation between the last two physics steps */
@@ -237,7 +251,8 @@ export class RaceScene {
     this.t += dt; if (this.domeM) this.domeM.uniforms.t.value = this.flameM.uniforms.t.value = this.t; const w = this.w, p = w.path, t = this.t, o = this.tmp ||= new T.Object3D();
     this.skyM.position.set(focus.x, 0, focus.z); this.sunS.position.copy(this.sunD).multiplyScalar(560).add(this.skyM.position); if (this.waves) this.waves.offset.set(t * 0.012, Math.sin(t * 0.3) * 0.02); if (this.sea) this.sea.position.y = this.th.sea + Math.sin(t) * 0.12;
     if (this.sh) { this.sun.position.copy(focus).add(this.sunO); this.sun.target.position.copy(focus); }
-    for (const [m, list, y, wob] of [[this.crateM, w.crates, 1.1, 0.15], [this.dateM, w.dates, 0.9, 0.1]]) if (m) { let n = 0; list.forEach((c, i) => { if (c.off > 0 || (!this.many && (c.x - focus.x) ** 2 + (c.z - focus.z) ** 2 > 19600)) return; const s = m === this.dateM ? 0.85 : 1.08; o.position.set(c.x, c.y + y + Math.sin(t * 2.5 + i) * wob, c.z); o.rotation.set(0, t * 1.6 + i, 0); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(n++, o.matrix); }); m.count = n; m.instanceMatrix.needsUpdate = true; }
+    for (const [m, list, y, wob] of [[this.crateM, w.crates, 1.1, 0.15], [this.dateM, w.dates, 0.9, 0.1]]) if (m) { let n = 0; list.forEach((c, i) => { if (c.off > 0) { c.back = 0; return; } if (c.back != null && c.back < 1) c.back = Math.min(1, c.back + dt * 2.8); if ((!this.many && (c.x - focus.x) ** 2 + (c.z - focus.z) ** 2 > 19600)) return; const s = (m === this.dateM ? 0.85 : 1.08) * (c.back == null ? 1 : Math.max(0.01, pop(c.back))); o.position.set(c.x, c.y + y + Math.sin(t * 2.5 + i) * wob, c.z); if (m === this.crateM) o.rotation.set(Math.sin(t * 1.9 + i) * 0.13, t * 2.1 + i, Math.cos(t * 1.6 + i) * 0.13); else o.rotation.set(0, t * 1.6 + i, 0); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(n++, o.matrix); }); m.count = n; m.instanceMatrix.needsUpdate = true; }
+    if (this.woodI) this.debris(dt);
     p.hazards.forEach((h, i) => { const T0 = Math.max(0, (w.tick - 240 + a) * DT), lat = hazardLat(h, T0), m = this.haz[i], x = p.x[h.i] - p.tz[h.i] * lat, z = p.z[h.i] + p.tx[h.i] * lat, yaw = Math.atan2(p.tx[h.i], p.tz[h.i]); m.position.set(x, p.y[h.i] + (h.type === 'cart' ? 1.1 : 1.45), z); m.rotation.y = yaw; if (h.type === 'ball' || h.type === 'snowball') m.rotation.z = lat / 1.5; this.hazSh[i].position.set(x, p.y[h.i] + 0.07, z); });
     for (const v of this.karts) this.kart(v, dt, a);
     const live = new Set();
