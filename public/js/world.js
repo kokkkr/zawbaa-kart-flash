@@ -412,7 +412,16 @@ export class World {
   }
 }
 /** Raise this whenever racers, items or driving rules change: a game and a server with different rules cannot race together. */
-export const RULES = 3;
+export const RULES = 4;
+
+// ---- cups: 3 points for the winner, 2 for the runner-up, 1 for everyone else ----
+export const cupPts = place => [3, 2][place - 1] || 1;
+/** Adds race number `i` to a cup table. `keys` are the entrants from first to last; a race somebody missed gives nothing. */
+export function cupAdd(tab, keys, i) {
+  keys.forEach((k, n) => { const e = tab[k] ||= { pts: 0, sum: 0, got: [] }; while (e.got.length < i) { e.got.push(0); e.sum += 9; } const p = cupPts(n + 1); e.got.push(p); e.pts += p; e.sum += n + 1; e.last = n + 1; });
+}
+/** Entrants by points. Equal points: better places over the whole cup, then the better last race. */
+export const cupOrder = (tab, keys) => [...keys].sort((a, b) => tab[b].pts - tab[a].pts || tab[a].sum - tab[b].sum || tab[a].last - tab[b].last);
 export const NET_EVENTS = new Set(['use', 'shot', 'sand', 'hit', 'block', 'crate', 'date', 'pop', 'boom', 'finish', 'lap', 'bump', 'tnt', 'shake']);
 export function stats(c, kart = 0) { const a = CHARS[c], b = KARTS[kart] || KARTS[0]; return { id: a.id, speed: a.speed + b.speed, accel: a.accel + b.accel, turn: a.turn + b.turn }; }
 export function wrapN(d, n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; }

@@ -29,7 +29,10 @@ const FX = {
   shoot: () => { tone('sawtooth', 900, 180, 0.3, 0.14); hiss('bandpass', 2500, 500, 0.3, 0.2); }, drop: () => tone('sine', 420, 120, 0.25, 0.2), shield: () => [523, 659, 784].forEach((f, i) => tone('sine', f, f * 1.01, 0.35, 0.1, i * 0.05)),
   ghost: () => tone('sine', 300, 900, 0.7, 0.12), sand: () => { for (let i = 0; i < 6; i++) tone('triangle', 900 - i * 110, 880 - i * 110, 0.14, 0.12, i * 0.09); },
   hit: () => { hiss('lowpass', 2500, 150, 0.45, 0.5); tone('square', 420, 70, 0.45, 0.16); }, boom: () => { hiss('lowpass', 1800, 60, 0.8, 0.7); tone('sine', 120, 30, 0.6, 0.5); }, block: () => tone('triangle', 1400, 700, 0.25, 0.2),
-  lap: () => [784, 988, 1175].forEach((f, i) => tone('square', f, f, 0.12, 0.1, i * 0.09)), win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('square', f, f, 0.2, 0.13, i * 0.13)), lose: () => [440, 392, 349, 294].forEach((f, i) => tone('triangle', f, f * 0.98, 0.3, 0.18, i * 0.22)),
+  lap: () => [784, 988, 1175].forEach((f, i) => tone('square', f, f, 0.12, 0.1, i * 0.09)), drum: () => { for (let i = 0; i < 16; i++) hiss('bandpass', 1500 + i * 40, 900, 0.06, 0.06 + i * 0.012, i * 0.075); }, clap: () => { for (let i = 0; i < 14; i++) hiss('bandpass', 1500 + (i % 4) * 350, 1100, 0.05, 0.1, i * 0.055 + (i % 3) * 0.02); },
+  fanfare: () => [[392, 0], [523, 0.14], [659, 0.28], [784, 0.42], [659, 0.62], [784, 0.76], [1047, 0.9]].forEach(([f, t], i) => { tone('sawtooth', f, f, i > 5 ? 0.9 : 0.2, 0.09, t); tone('square', f / 2, f / 2, i > 5 ? 0.9 : 0.2, 0.06, t); }),
+  snore: () => { hiss('lowpass', 260, 420, 0.7, 0.3); tone('sawtooth', 62, 78, 0.6, 0.05); }, zagh: () => { for (let i = 0; i < 18; i++) tone('sine', i % 2 ? 1180 : 1400, i % 2 ? 1200 : 1380, 0.06, 0.09, i * 0.055); }, spring: () => tone('sine', 180, 900, 0.28, 0.16), whirl: () => hiss('bandpass', 300, 1800, 1, 0.12),
+  win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('square', f, f, 0.2, 0.13, i * 0.13)), lose: () => [440, 392, 349, 294].forEach((f, i) => tone('triangle', f, f * 0.98, 0.3, 0.18, i * 0.22)),
 };
 export function play(name, arg = 1) { if (ac && FX[name]) FX[name](arg); }
 

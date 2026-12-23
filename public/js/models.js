@@ -114,11 +114,16 @@ const BODIES = [
 const cache = {}; const memo = (k, f) => cache[k] ||= f();
 const wheelGeo = (r, d) => memo(`w${r}-${d}`, () => { const w = r > 0.33 ? 0.27 : 0.18, b = new Builder(true).lathe(0x24222b, [[r * 0.6, -w], [r * 0.9, -w], [r, -w * 0.6], [r, w * 0.6], [r * 0.9, w], [r * 0.6, w]], [0, 0, 0], [0, 0, 1.57], 1, 14); for (const s of [-1, 1]) { b.torus(0xf4f1e8, r * 0.76, 0.014, [s * w * 1.02, 0, 0], [0, 1.57, 0]).lathe(d, [[0, 0.03], [r * 0.24, 0.02], [r * 0.32, -0.05], [r * 0.6, -0.03], [r * 0.64, 0.01]].reverse(), [s * w * 0.9, 0, 0], [0, 0, -s * 1.57], 1, 9).ball(0xfff6e4, r * 0.15, [s * w * 1.05, 0, 0], 1, 6, 4); } for (let i = 0; i < 14; i++) b.add(new T.BoxGeometry(w * 1.7, 0.035, 0.05), 0x15131a, [0, Math.sin(i * 0.4488) * r, Math.cos(i * 0.4488) * r], [-i * 0.4488 + 1.57, 0, 0]); return b.geo(); });
 
+/** Sculpted head (with its hat) and torso, for a racer out of the kart. */
+export function bust(char, h) {
+  const R = RACERS[CHARS[char].id], part = n => new T.Mesh(memo(n + char, () => unpack(R[n])), skinM), head = part('head'); putHat(head, R, h); return { head, torso: part('torso') };
+}
+function putHat(head, R, h) { if (!h) return; const m = new T.Mesh(memo('hat' + h, () => { const b = new Builder(true); hat(b, h); return b.geo(); }), solid); m.scale.setScalar(R.hat[2]); m.position.set(0, R.hat[0] - 0.98 * R.hat[2], R.hat[1] + 0.05); head.add(m); }
 export function buildKart({ char, kart = 0, paint = 0, hat: h = 0 }) {
   const ch = CHARS[char], R = RACERS[ch.id], root = new T.Group(), tilt = new T.Group(), P = PAINTS[paint] ?? PAINTS[0], D = R.trim === P ? 0xfff6e4 : R.trim; root.add(tilt);
   const body = new T.Mesh(memo(`k${kart}-${paint}-${char}`, () => { const b = new Builder(true); chassis(b); BODIES[kart](b, P, D); return b.geo(); }), paintM), part = n => new T.Mesh(memo(n + char, () => unpack(R[n])), skinM);
   const torso = part('torso'), arms = part('arms'), cheer = part('cheer'), head = part('head'); torso.position.set(0, 0.6, -0.3); arms.position.set(0, 0.93, -0.3); head.position.set(0, 1.04, -0.3); cheer.position.copy(arms.position); cheer.visible = false;
-  if (h) { const m = new T.Mesh(memo('hat' + h, () => { const b = new Builder(true); hat(b, h); return b.geo(); }), solid); m.scale.setScalar(R.hat[2]); m.position.set(0, R.hat[0] - 0.98 * R.hat[2], R.hat[1] + 0.05); head.add(m); }
+  putHat(head, R, h);
   tilt.add(body, torso, arms, cheer, head);
   const wheels = [[-0.82, 0.32, 0.85, 0.32], [0.82, 0.32, 0.85, 0.32], [-0.9, 0.42, -0.82, 0.42], [0.9, 0.42, -0.82, 0.42]].map(([x, y, z, r]) => { const w = new T.Mesh(wheelGeo(r, D), paintM); w.position.set(x, y, z); w.rotation.order = 'YXZ'; root.add(w); return w; });
   return { root, tilt, head, torso, arms, cheer, wheels, body };

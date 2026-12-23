@@ -4,6 +4,7 @@ import { World, ITEMS, CHARS, DT, START } from './world.js';
 import { TRACKS, angDiff } from './tracks.js';
 import { RaceScene } from './scene.js';
 import { buildKart, shape } from './models.js';
+import { Party } from './party.js';
 import { Post } from './post.js';
 import * as audio from './audio.js';
 import { read, clearLatch, rumble } from './input.js';
@@ -58,21 +59,22 @@ export class Podium {
     c.add(new T.HemisphereLight(0xe4ecff, 0xa0609f, 2)); const d = new T.DirectionalLight(0xfff0d0, 2.4); d.position.set(4, 8, 6); c.add(d); const m = (c, map) => new T.MeshLambertMaterial({ color: c, map });
     const star = cv(256, 256, (g, S) => { g.fillStyle = '#ffc93c'; g.fillRect(0, 0, S, S); g.translate(S / 2, S / 2); g.fillStyle = '#e8792f'; g.beginPath(); g.arc(0, 0, 118, 0, 7); g.fill(); for (const [r, col] of [[106, '#fff0c9'], [84, '#c22a4e'], [48, '#ffc93c']]) { g.fillStyle = col; for (const a of [0, Math.PI / 4]) { g.save(); g.rotate(a); g.fillRect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4); g.restore(); } } });
     this.step = (x, y, r) => { const f = new T.Mesh(new T.CylinderGeometry(r, r * 1.08, 3, 28), [m(0xd9482f), m(0xffffff, star), m(0x5a2560)]); f.position.set(x, y - 1.5, 0); const t = new T.Mesh(new T.TorusGeometry(r, 0.09, 6, 32), m(0xffe08a)); t.rotation.x = Math.PI / 2; t.position.set(x, y, 0); const g = new T.Group(); g.add(f, t); return g; };
-    this.base = this.step(0, 0, 2.4); this.stand = new T.Group(); this.stand.add(this.step(0, 0.9, 1.75), this.step(-3.5, 0.3, 1.65), this.step(3.5, -0.1, 1.65)); c.add(this.base, this.stand); this.stand.visible = false; this.three = []; this.cam = new T.PerspectiveCamera(40, 1, 0.1, 60); this.t = 0;
+    this.base = this.step(0, 0, 2.4); c.add(this.base); this.cam = new T.PerspectiveCamera(40, 1, 0.1, 60); this.t = 0;
   }
   set(look) { this.clear(); const key = JSON.stringify(look); if (key === this.key) return; this.key = key; if (this.v) this.scene.remove(this.v.root); this.v = buildKart(look); this.scene.add(this.v.root); this.pop = 1; }
-  clear() { if (this.teamOn) { for (const o of this.teamOn) if (o) this.scene.remove(o.v.root); this.teamOn = null; this.stands.forEach(g => { g.visible = false; }); } for (const v of this.three) this.scene.remove(v.root); this.three = []; this.stand.visible = false; this.base.visible = true; if (this.v) this.v.root.visible = true; }
+  clear() { if (this.teamOn) { for (const o of this.teamOn) if (o) this.scene.remove(o.v.root); this.teamOn = null; this.stands.forEach(g => { g.visible = false; }); } this.party?.stop(); this.base.visible = true; if (this.v) this.v.root.visible = true; }
   /** Friends choosing together: one stand per slot, side by side, over their cards. */
   team(looks, slots) {
-    if (!this.teamOn) { this.clear(); this.teamOn = []; this.key = null; } this.slots = slots; this.base.visible = this.stand.visible = false; if (this.v) this.v.root.visible = false; this.stands ||= [0, 1, 2, 3].map(() => { const g = this.step(0, 0, 1.62); this.scene.add(g); return g; }); this.stands.forEach((g, i) => { g.visible = i < slots; });
+    if (!this.teamOn) { this.clear(); this.teamOn = []; this.key = null; } this.slots = slots; this.base.visible = false; if (this.v) this.v.root.visible = false; this.stands ||= [0, 1, 2, 3].map(() => { const g = this.step(0, 0, 1.62); this.scene.add(g); return g; }); this.stands.forEach((g, i) => { g.visible = i < slots; });
     for (let i = 0; i < 4; i++) { const key = looks[i] && JSON.stringify(looks[i]), o = this.teamOn[i]; if (o?.key === key) continue; if (o) this.scene.remove(o.v.root); if (!key) { this.teamOn[i] = null; continue; } const v = buildKart(looks[i]); this.scene.add(v.root); this.teamOn[i] = { key, v, pop: 1 }; }
   }
-  trio(list) { this.clear(); this.base.visible = false; this.stand.visible = true; if (this.v) this.v.root.visible = false; this.three = list.slice(0, 3).map((e, i) => { const v = buildKart(e); v.root.position.set([0, -3.5, 3.5][i], [0.9, 0.3, -0.1][i], 0); v.root.rotation.y = [0, 0.3, -0.3][i]; v.base = v.root.position.y; this.scene.add(v.root); return v; }); this.stand.children.forEach((c, i) => { c.visible = i < this.three.length; }); }
+  /** Winners on their stands; see Party.start for the options. */
+  trio(list, o) { this.clear(); this.base.visible = false; if (this.v) this.v.root.visible = false; this.party ||= new Party(this.scene, this.step); this.party.start(list, o); }
   frame(dt) {
     this.t += dt; if (this.teamOn) { const D = this.slots > 2 ? 10.5 : 8.6, hw = D * Math.tan(0.349) * innerWidth / innerHeight, n = this.slots; for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n * 2 - 1) * hw * 0.93, o = this.teamOn[i]; this.stands[i].position.x = x; if (!o) continue; const v = o.v; o.pop = Math.max(0, o.pop - dt * 3); v.root.position.set(x, Math.sin(o.pop * Math.PI) * 0.5, 0); v.root.rotation.y = Math.sin(this.t * 0.6 + i * 2) * 0.55; v.head.rotation.set(0, Math.sin(this.t * 0.9 + i) * 0.25, Math.sin(this.t * 2.5 + i) * 0.07); v.wheels.forEach(w => { w.rotation.x += dt * 5; }); } this.cam.position.set(0, 2.2, D); this.cam.lookAt(0, 0.05, 0); this.s.draw(this.scene, this.cam); return; }
-    const v = this.v, wide = innerWidth > 760; if (v && !this.three.length) { v.root.rotation.y = Math.sin(this.t * 0.45) * 1.1 - 0.35; this.pop = Math.max(0, (this.pop || 0) - dt * 3); v.root.position.y = Math.sin(this.pop * Math.PI) * 0.5; v.head.rotation.set(0, Math.sin(this.t * 0.9) * 0.25, Math.sin(this.t * 2.5) * 0.07); v.head.position.y = 1.04 + Math.abs(Math.sin(this.t * 3)) * 0.04; v.wheels.forEach(w => { w.rotation.x += dt * 5; }); }
-    this.three.forEach((v, i) => { const a = this.t * (8 - i) + i; v.cheer.visible = i < 2; v.arms.visible = i > 1; v.cheer.rotation.set(Math.sin(a) * 0.12, 0, Math.sin(a * 0.5) * 0.14); v.head.rotation.z = Math.sin(a * 0.5) * 0.16; v.root.position.y = v.base + (i === 0 ? Math.abs(Math.sin(a * 0.5)) * 0.35 : 0); });
-    const tri = this.three.length; this.cam.position.set(tri ? 4 : 0, tri ? 3.4 : 2.3, (wide ? 6.6 : 10) + (tri ? 7.6 : 0)); this.cam.lookAt(wide ? tri ? 4 : 1.75 : 0, tri ? 1.3 : 1.05, 0); this.s.draw(this.scene, this.cam);
+    if (this.party?.on) { this.party.frame(dt, this.cam); this.s.draw(this.scene, this.cam); return; }
+    const v = this.v, wide = innerWidth > 760; if (v) { v.root.rotation.y = Math.sin(this.t * 0.45) * 1.1 - 0.35; this.pop = Math.max(0, (this.pop || 0) - dt * 3); v.root.position.y = Math.sin(this.pop * Math.PI) * 0.5; v.head.rotation.set(0, Math.sin(this.t * 0.9) * 0.25, Math.sin(this.t * 2.5) * 0.07); v.head.position.y = 1.04 + Math.abs(Math.sin(this.t * 3)) * 0.04; v.wheels.forEach(w => { w.rotation.x += dt * 5; }); }
+    this.cam.position.set(0, 2.3, wide ? 6.6 : 10); this.cam.lookAt(wide ? 1.75 : 0, 1.05, 0); this.s.draw(this.scene, this.cam);
   }
   end() {}
 }
@@ -94,7 +96,7 @@ export class Race {
       w.aim = k => { let best = null, bd = 95; for (const o of w.karts) { if (o === k || o.finish || o.hide > 0) continue; const dx = o.x - k.x, dz = o.z - k.z, D = Math.hypot(dx, dz); if (D < bd && (dx * Math.sin(k.yaw) + dz * Math.cos(k.yaw)) / D > 0.3) { bd = D; best = o; } } return best; }; }
     for (const id of Object.keys(ITEMS)) icon(id); this.map(); if (o.ghost) { this.gk = { ...this.w.karts[0], ...o.ghost.look, kid: 99, bot: false, view: false, L: { slope: 0 }, spin: 0, shield: 0, hide: 0, drift: 0, boostT: 0, ex: 0, ey: 0, ez: 0, eyaw: 0 }; this.gv = this.rs.addKart(this.gk); const m = this.rs.keep(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.35 })); this.gv.root.traverse(q => { if (q.isMesh && q !== this.gv.dome && q !== this.gv.flame) q.material = m; }); }
     audio.setEngines(this.views.length); audio.music(this.w.def.theme); clearLatch(); if (o.mode === 'practice') this.tipT = 6;
-    if (o.net) this.wait = this.views[0].msg('مستنيين باقي اللاعيبة…', 1e9);
+    if (o.net) this.wait = this.views[0].msg('مستنيين باقي اللاعيبة…', 1e9); else if (o.title) for (const v of this.views) v.msg(o.title, 3);
   }
   hud(v) {
     const [x, y, w, hh] = v.box, d = h('div', 'view'); Object.assign(d.style, { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: hh * 100 + '%' }); const el = v.el = {};
@@ -187,7 +189,7 @@ export class Race {
     if (this.mode === 'trial') { const k = this.views[0].k; if (i % 6 === 0 && !k.finish) this.rec.push(Math.round(k.x * 10), Math.round(k.y * 10), Math.round(k.z * 10), Math.round((k.yaw - k.slip) * 100)); }
     if (this.gk) { const d = this.ghost.data, j = Math.floor(i / 6), f = i % 6 / 6, g = this.gk, q = (o, s) => { const a = d[j * 4 + o], b = d[j * 4 + 4 + o]; return (a + ((b ?? a) - a) * f) / s; }; g.px = g.x; g.py = g.y; g.pz = g.z; g.pyaw = g.yaw; if (j * 4 + 3 < d.length) { const ox = g.x; g.x = q(0, 10); g.y = q(1, 10); g.z = q(2, 10); g.yaw = q(3, 100); g.v = Math.min(45, Math.abs(g.x - ox) * 60); g.L.y = g.y; g.slip = 0; } else this.gv.root.visible = false; }
   }
-  live() { if (this.wait) { this.wait = null; this.views[0].el.msg.textContent = ''; } }
+  live() { if (this.wait) { this.wait = null; this.views[0].el.msg.textContent = ''; if (this.title) this.views[0].msg(this.title, 3); } }
   finishCheck(dt) {
     if (this.views.length > 1 && !this.over && this.views.some(v => v.k.finish) && !this.views.every(v => v.k.finish)) {   // nobody waits forever for the last friend
       this.left = (this.left ?? 40) - dt; const s = Math.ceil(this.left); if (s !== this.leftS && (s <= 10 || s === 40)) { this.leftS = s; for (const v of this.views) if (!v.k.finish) v.msg(`السباق هيقفل بعد ${s}`, 1.5); } if (this.left <= 0) for (const v of this.views) if (!v.k.finish) this.w.finish(v.k, this.w.clock(v.k));

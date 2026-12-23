@@ -139,3 +139,7 @@ export function locate(path, x, z, hint, out = {}, win = 14) {
   out.slope = (path.y[q] + path.ramp[q] - path.y[bi] - path.ramp[bi]) / path.step;
   return out;
 }
+
+/** A cup is four maps. */
+export const CUPS = [{ name: 'كأس النخيل', maps: [0, 1, 2, 3] }, { name: 'كأس العاصفة', maps: [4, 2, 1, 3] }];
+export const cupMaps = id => { if (CUPS[id]) return [...CUPS[id].maps]; const a = TRACKS.map((_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, 4); };
