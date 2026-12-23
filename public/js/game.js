@@ -61,18 +61,26 @@ export class Podium {
     this.base = this.step(0, 0, 2.4); this.stand = new T.Group(); this.stand.add(this.step(0, 0.9, 1.75), this.step(-3.5, 0.3, 1.65), this.step(3.5, -0.1, 1.65)); c.add(this.base, this.stand); this.stand.visible = false; this.three = []; this.cam = new T.PerspectiveCamera(40, 1, 0.1, 60); this.t = 0;
   }
   set(look) { this.clear(); const key = JSON.stringify(look); if (key === this.key) return; this.key = key; if (this.v) this.scene.remove(this.v.root); this.v = buildKart(look); this.scene.add(this.v.root); this.pop = 1; }
-  clear() { for (const v of this.three) this.scene.remove(v.root); this.three = []; this.stand.visible = false; this.base.visible = true; if (this.v) this.v.root.visible = true; }
+  clear() { if (this.teamOn) { for (const o of this.teamOn) if (o) this.scene.remove(o.v.root); this.teamOn = null; this.stands.forEach(g => { g.visible = false; }); } for (const v of this.three) this.scene.remove(v.root); this.three = []; this.stand.visible = false; this.base.visible = true; if (this.v) this.v.root.visible = true; }
+  /** Friends choosing together: one stand per slot, side by side, over their cards. */
+  team(looks, slots) {
+    if (!this.teamOn) { this.clear(); this.teamOn = []; this.key = null; } this.slots = slots; this.base.visible = this.stand.visible = false; if (this.v) this.v.root.visible = false; this.stands ||= [0, 1, 2, 3].map(() => { const g = this.step(0, 0, 1.62); this.scene.add(g); return g; }); this.stands.forEach((g, i) => { g.visible = i < slots; });
+    for (let i = 0; i < 4; i++) { const key = looks[i] && JSON.stringify(looks[i]), o = this.teamOn[i]; if (o?.key === key) continue; if (o) this.scene.remove(o.v.root); if (!key) { this.teamOn[i] = null; continue; } const v = buildKart(looks[i]); this.scene.add(v.root); this.teamOn[i] = { key, v, pop: 1 }; }
+  }
   trio(list) { this.clear(); this.base.visible = false; this.stand.visible = true; if (this.v) this.v.root.visible = false; this.three = list.slice(0, 3).map((e, i) => { const v = buildKart(e); v.root.position.set([0, -3.5, 3.5][i], [0.9, 0.3, -0.1][i], 0); v.root.rotation.y = [0, 0.3, -0.3][i]; v.base = v.root.position.y; this.scene.add(v.root); return v; }); this.stand.children.forEach((c, i) => { c.visible = i < this.three.length; }); }
   frame(dt) {
-    this.t += dt; const v = this.v, wide = innerWidth > 760; if (v && !this.three.length) { v.root.rotation.y = Math.sin(this.t * 0.45) * 1.1 - 0.35; this.pop = Math.max(0, (this.pop || 0) - dt * 3); v.root.position.y = Math.sin(this.pop * Math.PI) * 0.5; v.head.rotation.set(0, Math.sin(this.t * 0.9) * 0.25, Math.sin(this.t * 2.5) * 0.07); v.head.position.y = 1.04 + Math.abs(Math.sin(this.t * 3)) * 0.04; v.wheels.forEach(w => { w.rotation.x += dt * 5; }); }
+    this.t += dt; if (this.teamOn) { const D = this.slots > 2 ? 10.5 : 8.6, hw = D * Math.tan(0.349) * innerWidth / innerHeight, n = this.slots; for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n * 2 - 1) * hw * 0.93, o = this.teamOn[i]; this.stands[i].position.x = x; if (!o) continue; const v = o.v; o.pop = Math.max(0, o.pop - dt * 3); v.root.position.set(x, Math.sin(o.pop * Math.PI) * 0.5, 0); v.root.rotation.y = Math.sin(this.t * 0.6 + i * 2) * 0.55; v.head.rotation.set(0, Math.sin(this.t * 0.9 + i) * 0.25, Math.sin(this.t * 2.5 + i) * 0.07); v.wheels.forEach(w => { w.rotation.x += dt * 5; }); } this.cam.position.set(0, 2.2, D); this.cam.lookAt(0, 0.05, 0); this.s.draw(this.scene, this.cam); return; }
+    const v = this.v, wide = innerWidth > 760; if (v && !this.three.length) { v.root.rotation.y = Math.sin(this.t * 0.45) * 1.1 - 0.35; this.pop = Math.max(0, (this.pop || 0) - dt * 3); v.root.position.y = Math.sin(this.pop * Math.PI) * 0.5; v.head.rotation.set(0, Math.sin(this.t * 0.9) * 0.25, Math.sin(this.t * 2.5) * 0.07); v.head.position.y = 1.04 + Math.abs(Math.sin(this.t * 3)) * 0.04; v.wheels.forEach(w => { w.rotation.x += dt * 5; }); }
     this.three.forEach((v, i) => { const a = this.t * (8 - i) + i; v.cheer.visible = i < 2; v.arms.visible = i > 1; v.cheer.rotation.set(Math.sin(a) * 0.12, 0, Math.sin(a * 0.5) * 0.14); v.head.rotation.z = Math.sin(a * 0.5) * 0.16; v.root.position.y = v.base + (i === 0 ? Math.abs(Math.sin(a * 0.5)) * 0.35 : 0); });
     const tri = this.three.length; this.cam.position.set(tri ? 4 : 0, tri ? 3.4 : 2.3, (wide ? 6.6 : 10) + (tri ? 7.6 : 0)); this.cam.lookAt(wide ? tri ? 4 : 1.75 : 0, tri ? 1.3 : 1.05, 0); this.s.draw(this.scene, this.cam);
   }
   end() {}
 }
 const snap = w => { for (const k of w.karts) { k.px = k.x; k.py = k.y; k.pz = k.z; k.pyaw = k.yaw; } };
+/** Colour of each player when friends share the screen. */
+export const TEAM = ['#2ed8c3', '#ff9a2e', '#c98bff', '#9be15d'];
 const LAYOUT = { 1: [[0, 0, 1, 1]], 2: [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]], 3: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5]], 4: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] };
-const TIPS = ['دوس بنزين وامشي في الطريق. الأسهم الخضرا بتديك سرعة.', 'دوس نط وأنت بتلف وفضل دايس: كده بتعمل درفت.', 'أول ما العداد يدخل المنطقة الحمرا دوس تيربو. تلات مرات في الدرفت الواحد!', 'نط وأنت طالع المطب، وكل ما تطوّل في الهوا الدفعة بتزيد.', 'الأرض الخشنة جوه اللفة اختصار، بس لو معاك تيربو.', 'لم ١٠ بلحات: سرعتك بتزيد وأسلحتك بتقوى.'];
+const TIPS = ['دوس بنزين وامشي في الطريق. الأسهم الخضرا بتديك سرعة.', 'دوس نط وأنت بتلف وفضل دايس: كده بتعمل درفت.', 'أول ما العداد يدخل المنطقة الحمرا دوس تيربو. تلات مرات في الدرفت الواحد!', 'نط وأنت طالع المطب، وكل ما تطوّل في الهوا الدفعة بتزيد.', 'الأرض الخشنة جوه اللفة اختصار، بس لو معاك تيربو.', 'امشي ورا عربية قدامك ثانية: الهوا هيسحبك ويديك دفعة.', 'لم ١٠ بلحات: سرعتك بتزيد وأسلحتك بتقوى.'];
 
 export class Race {
   /** o: {world, views:[{kid, src}], net, mode, ghost, onDone, onPause} */
@@ -81,17 +89,20 @@ export class Race {
     this.root = document.getElementById('hud'); this.root.replaceChildren(); this.root.className = 'n' + this.views.length; document.body.classList.add('racing');
     this.views.forEach((v, i) => { v.k = this.w.byId(v.kid); v.k.view = true; v.cam = new T.PerspectiveCamera(66, 1, 0.3, 900); v.yaw = v.k.yaw; v.box = LAYOUT[this.views.length][i]; v.pos = new T.Vector3(v.k.x, v.k.y, v.k.z); v.sh = 0; this.hud(v); });
     this.w.karts.forEach((k, i) => { if (k.pid && !this.views.some(v => v.k === k)) this.rs.tag(this.rs.karts[i], k.name); });
+    if (this.views.length > 1) this.views.forEach((v, i) => { const t = this.rs.tag(this.rs.karts[this.w.karts.indexOf(v.k)], v.k.name, TEAM[i]); t.layers.set(i + 1); this.views.forEach((q, j) => { if (j !== i) v.cam.layers.enable(j + 1); }); });   // your own name never hangs over your own kart
+    if (this.goal) { const w = this.w; for (const k of w.karts) k.hits = 0; w.rank = () => { const o = [...w.karts].sort((a, b) => b.hits - a.hits || (a.hitAt || 0) - (b.hitAt || 0) || a.kid - b.kid); o.forEach((k, i) => { k.rank = i + 1; }); w.order = o; }; w.rank(); const pool = ['rocket', 'rocket', 'rocket3', 'meteor', 'melon', 'melon', 'tnt', 'tnt', 'barrel', 'elixir', 'honey', 'storm', 'dome', 'chili']; w.rollItem = () => pool[Math.floor(w.rand() * pool.length)];
+      w.aim = k => { let best = null, bd = 95; for (const o of w.karts) { if (o === k || o.finish || o.hide > 0) continue; const dx = o.x - k.x, dz = o.z - k.z, D = Math.hypot(dx, dz); if (D < bd && (dx * Math.sin(k.yaw) + dz * Math.cos(k.yaw)) / D > 0.3) { bd = D; best = o; } } return best; }; }
     for (const id of Object.keys(ITEMS)) icon(id); this.map(); if (o.ghost) { this.gk = { ...this.w.karts[0], ...o.ghost.look, kid: 99, bot: false, view: false, L: { slope: 0 }, spin: 0, shield: 0, hide: 0, drift: 0, boostT: 0, ex: 0, ey: 0, ez: 0, eyaw: 0 }; this.gv = this.rs.addKart(this.gk); const m = this.rs.keep(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.35 })); this.gv.root.traverse(q => { if (q.isMesh && q !== this.gv.dome && q !== this.gv.flame) q.material = m; }); }
     audio.setEngines(this.views.length); audio.music(this.w.def.theme); clearLatch(); if (o.mode === 'practice') this.tipT = 6;
     if (o.net) this.wait = this.views[0].msg('مستنيين باقي اللاعيبة…', 1e9);
   }
   hud(v) {
     const [x, y, w, hh] = v.box, d = h('div', 'view'); Object.assign(d.style, { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: hh * 100 + '%' }); const el = v.el = {};
-    el.pos = h('b'); el.of = h('small', '', 'من ' + this.w.karts.length); el.itemN = h('u'); el.icon = h('span'); el.lights = h('div', 'lights', h('i'), h('i'), h('i')); el.lights.hidden = true; el.lap = h('div', 'lap'); el.time = h('div', 'time'); el.dates = h('span'); el.item = h('div', 'item', el.icon, el.itemN); el.msg = h('div', 'msg'); el.big = h('div', 'big'); el.fill = h('i'); el.meter = h('div', 'meter', h('em'), el.fill); el.spd = h('span', 'spd'); el.wrong = h('div', 'wrong', 'عكس الاتجاه!'); el.rev = h('div', 'rev', h('em'), h('i'), h('span', '', 'امسك البنزين لحد الأخضر')); el.sand = h('div', 'sandv');
+    el.pos = h('b'); el.of = h('small', '', 'من ' + this.w.karts.length); el.itemN = h('u'); el.icon = h('span'); el.lights = h('div', 'lights', h('i'), h('i'), h('i')); el.lights.hidden = true; el.lap = h('div', 'lap'); el.time = h('div', 'time'); el.dates = h('span'); el.item = h('div', 'item', el.icon, el.itemN); el.msg = h('div', 'msg'); el.big = h('div', 'big'); el.fill = h('i'); el.meter = h('div', 'meter', h('em'), el.fill); el.spd = h('span', 'spd'); el.wrong = h('div', 'wrong', 'عكس الاتجاه!'); el.rev = h('div', 'rev', h('em'), h('i'), h('span', '', 'امسك البنزين لحد الأخضر')); el.sand = h('div', 'sandv'); el.gap = h('div', 'gap'); if (this.views.length > 1) { const i = this.views.indexOf(v); d.style.setProperty('--team', TEAM[i]); d.append(h('div', 'who', v.k.name)); }
     const place = h('div', 'place', el.pos, el.of); const all = this.w.karts, solo = all.length < 2; if (solo) place.hidden = true; v.span = Math.min(all.length, this.views.length > 1 ? 4 : 8);
     // standings: one portrait per racer, sliding to its place
     v.rows = solo ? [] : all.map(k => { const n = h('b'), e = h('div', 'st' + (k === v.k ? ' me' : k.pid ? ' human' : ''), n, face(k.char)); return { k, n, e, at: -1 }; }); el.stand = h('div', 'stand', v.rows.map(r => r.e));
-    d.append(el.sand, el.stand, place, h('div', 'info', el.lap, el.time), h('div', 'dates', icon('date'), el.dates), el.item, h('div', 'dash', el.spd, el.meter), el.lights, el.big, el.msg, el.wrong, el.rev); this.root.append(d); v.div = d;
+    d.append(el.sand, el.stand, place, h('div', 'info', el.lap, el.time, el.gap), h('div', 'dates', icon('date'), el.dates), el.item, h('div', 'dash', el.spd, el.meter), el.lights, el.big, el.msg, el.wrong, el.rev); this.root.append(d); v.div = d;
     v.msg = (t, s = 1.8) => { el.msg.textContent = t; el.msg.classList.remove('in'); void el.msg.offsetWidth; el.msg.classList.add('in'); v.msgT = s; return true; };
   }
   map() {
@@ -114,7 +125,7 @@ export class Race {
     }
     if (this.dead) return;
     const a = Math.min(1, this.acc / DT), f = this.views[0].pos; this.rs.update(this.paused && !this.net ? 0 : dt, a, f);
-    this.views.forEach((v, i) => { this.camera(v, dt, i); audio.engine(i, v.k, !this.paused && !v.k.finish); this.s.draw(this.rs.scene, v.cam, ...v.box, v.rush); this.paint(v, dt); });
+    this.views.forEach((v, i) => { this.camera(v, dt, i); audio.engine(i, v.k, !this.paused && !v.k.finish); if (this.views.length > 1) this.rs.aim(v.pos); this.s.draw(this.rs.scene, v.cam, ...v.box, v.rush); this.paint(v, dt); });
     if (this.fc++ % 3 === 0) this.drawMap();
   }
   camera(v, dt) {
@@ -129,26 +140,37 @@ export class Race {
     const k = v.k, e = v.el, w = this.w, set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
     if (v.rank !== k.rank) { const up = v.rank > k.rank; v.rank = k.rank; set(e.pos, String(k.rank)); e.pos.dataset.r = k.rank; e.pos.classList.remove('up', 'down'); if (k.tick > START + 60) { void e.pos.offsetWidth; e.pos.classList.add(up ? 'up' : 'down'); } }
     const from = Math.max(1, Math.min(k.rank - 1, v.rows.length - v.span + 1));
-    for (const r of v.rows) { const at = r.k.rank - from, st = (r.k.finish ? 1 : 0) + (r.k.spin > 0 ? 2 : 0); if (r.at !== at || r.from !== from) { r.at = at; r.from = from; const vis = at >= 0 && at < v.span; r.e.style.transform = `translateY(${Math.max(-1, Math.min(v.span, at)) * 100}%)`; r.e.style.opacity = vis ? 1 : 0; r.n.textContent = r.k.rank; r.n.dataset.r = r.k.rank; } if (r.st !== st) { r.st = st; r.e.classList.toggle('done', !!(st & 1)); r.e.classList.toggle('ouch', !!(st & 2)); } } set(e.lap, w.laps > 99 ? `لفة ${k.lap + 1}` : `لفة ${Math.min(w.laps, k.lap + 1)} / ${w.laps}`); set(e.time, fmt(k.finish || w.clock(k)) === '--:--.--' ? '0:00.00' : fmt(k.finish || w.clock(k))); set(e.dates, k.dates + (k.dates >= 10 ? ' ★' : '')); set(e.spd, String(Math.round(Math.abs(k.v) * 3)));
+    for (const r of v.rows) { const at = r.k.rank - from, st = (r.k.finish ? 1 : 0) + (r.k.spin > 0 ? 2 : 0); if (r.at !== at || r.from !== from) { r.at = at; r.from = from; const vis = at >= 0 && at < v.span; r.e.style.transform = `translateY(${Math.max(-1, Math.min(v.span, at)) * 100}%)`; r.e.style.opacity = vis ? 1 : 0; r.n.textContent = r.k.rank; r.n.dataset.r = r.k.rank; } if (r.st !== st) { r.st = st; r.e.classList.toggle('done', !!(st & 1)); r.e.classList.toggle('ouch', !!(st & 2)); } } this.gap(v, set); set(e.lap, this.goal ? `ضربات ${k.hits} / ${this.goal}` : w.laps > 99 ? `لفة ${k.lap + 1}` : `لفة ${Math.min(w.laps, k.lap + 1)} / ${w.laps}`); set(e.time, fmt(k.finish || w.clock(k)) === '--:--.--' ? '0:00.00' : fmt(k.finish || w.clock(k))); set(e.dates, k.dates + (k.dates >= 10 ? ' ★' : '')); set(e.spd, String(Math.round(Math.abs(k.v) * 3)));
     const ids = Object.keys(ITEMS), ic = k.roll > 0 ? ids[Math.floor(this.fc / 5) % ids.length] : k.item || ''; if (e.ic !== ic) { e.ic = ic; e.icon.replaceChildren(...(ic ? [icon(ic)] : [])); if (ic && !k.roll) { e.item.classList.remove('land'); void e.item.offsetWidth; e.item.classList.add('land'); } } e.item.classList.toggle('roll', k.roll > 0); set(e.itemN, !k.roll && k.item && k.itemN > 1 ? String(k.itemN) : ''); e.item.classList.toggle('on', !!ic); e.item.classList.toggle('pow', k.dates >= 10 && !!k.item);
-    e.meter.classList.toggle('on', !!k.drift); e.meter.classList.toggle('hot', k.meter >= 0.5); e.meter.dataset.c = k.chain; e.fill.style.transform = `scaleX(${k.lock ? 0 : k.meter})`; e.wrong.hidden = k.wrong < 0.8; e.sand.hidden = !(w.sandT > 0 && w.sandBy !== k.kid && !k.finish);
+    e.meter.classList.toggle('on', !!k.drift); e.meter.classList.toggle('hot', k.meter >= 0.5); e.meter.dataset.c = k.chain; e.fill.style.transform = `scaleX(${k.lock ? 0 : k.meter})`; e.wrong.hidden = k.wrong < 0.8 || !!this.goal; e.sand.hidden = !(w.sandT > 0 && w.sandBy !== k.kid && !k.finish);
     if (k.tnt > 0 && Math.ceil(k.tnt * 1.5) !== v.beep) { v.beep = Math.ceil(k.tnt * 1.5); audio.play('count'); }
     const cd = k.tick < START; e.rev.hidden = !cd || !!this.wait; if (cd) e.rev.children[1].style.transform = `scaleX(${k.rev})`; if (v.msgT > 0 && (v.msgT -= dt) <= 0) e.msg.textContent = '';
     if (v.bigT > 0 && (v.bigT -= dt) <= 0) e.big.textContent = '';
     if (this.tipT !== undefined && !cd && (this.tipT -= dt) <= 0) { this.tip = ((this.tip ?? -1) + 1) % TIPS.length; v.msg(TIPS[this.tip], 7); this.tipT = 10; }
   }
+  /** Sharing the screen: how far the nearest friend is, in front or behind. */
+  gap(v, set) {
+    if (this.views.length < 2 || this.fc % 10) return; let b = null; const k = v.k, n = this.w.path.n; for (const q of this.views) if (q !== v) { let d = q.k.prog - k.prog; if (this.goal) { d = ((d % n) + n) % n; if (d > n / 2) d -= n; } if (!b || Math.abs(d) < Math.abs(b.d)) b = { d, k: q.k, c: q.div }; }
+    const m = Math.round(Math.abs(b.d) * 2); v.el.gap.hidden = !!(k.finish || b.k.finish); set(v.el.gap, m < 3 ? `${b.k.name} جنبك!` : `${b.k.name} ${b.d > 0 ? 'قدامك' : 'وراك'} بـ ${m} م`); v.el.gap.style.color = b.c.style.getPropertyValue('--team');
+  }
+  score(by, victim, it) {
+    const a = this.w.byId(by); if (!a || a === victim || this.won) return; a.hits++; a.hitAt = this.w.tick; this.w.rank(); const v = this.views.find(q => q.k === a); if (v) this.big(v, `+1`, 0.6);
+    if (a.hits === this.goal - 1 && !this.warned) { this.warned = true; for (const q of this.views) q.msg(q.k === a ? 'ضربة كمان وتكسب!' : `${a.name} فاضله ضربة واحدة!`, 2.5); }
+    if (a.hits >= this.goal) { this.won = a; const t = this.w.clock(a), o = this.w.order; o.forEach((k, i) => { k.finish = t + i * 0.01; k.item = null; k.roll = 0; this.w.emit('finish', k, { time: k.finish, best: 0 }); }); }
+  }
   big(v, t, s = 0.9) { const e = v.el.big; e.textContent = t; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); v.bigT = s; }
   events() {
     const w = this.w, rs = this.rs, near = k => k && this.views.some(v => (v.k.x - k.x) ** 2 + (v.k.z - k.z) ** 2 < 1600);
+    if (this.goal) for (const e of [...w.events]) if (e.t === 'hit') this.score(e.by, e.k, e.it);
     for (const e of w.events) {
       const k = e.k, v = k && this.views.find(q => q.k === k), T1 = e.t;
       if (T1 === 'count') { if (e.n <= 3) { audio.play('count'); for (const q of this.views) { q.el.lights.hidden = false; q.el.lights.children[3 - e.n].className = 'on'; } } } else if (T1 === 'go') { audio.play('go'); for (const q of this.views) { this.big(q, 'انطلق!', 1); q.el.lights.classList.add('go'); setTimeout(() => { q.el.lights.hidden = true; }, 900); } }
       if (v) {
         const buzz = (s, ms) => rumble(v.src.pad, s, ms);
-        if (['hop', 'got', 'date', 'backfire'].includes(T1)) audio.play(T1); if (T1 === 'turbo') { audio.play('turbo', e.n); this.big(v, e.great ? 'ممتاز!' : 'تيربو ×' + e.n, 0.6); buzz(0.4, 120); } if (T1 === 'pad' || T1 === 'air') { audio.play('boost'); if (T1 === 'air') v.msg('دفعة طيران!', 1); } if (T1 === 'perfect') { audio.play('boost'); v.msg('بداية صاروخ!', 1.4); }
+        if (['hop', 'got', 'date', 'backfire'].includes(T1)) audio.play(T1); if (T1 === 'turbo') { audio.play('turbo', e.n); this.big(v, e.great ? 'ممتاز!' : 'تيربو ×' + e.n, 0.6); buzz(0.4, 120); } if (T1 === 'pad' || T1 === 'air') { audio.play('boost'); if (T1 === 'air') v.msg('دفعة طيران!', 1); } if (T1 === 'draft') { audio.play('boost'); v.msg('سحب هوا!', 1); buzz(0.4, 120); } if (T1 === 'perfect') { audio.play('boost'); v.msg('بداية صاروخ!', 1.4); }
         if (T1 === 'land') audio.play('land'); if (T1 === 'wall') { audio.play('wall'); v.sh = 0.7; buzz(0.6, 150); } if (T1 === 'bump') { audio.play('bump'); buzz(0.3, 80); } if (T1 === 'crate') audio.play('crate');
         if (T1 === 'hit') { v.sh = 1.2; buzz(1, 400); const by = e.by >= 0 && w.byId(e.by); if (by && by !== k) v.msg(`${by.name} صابك بـ${ITEMS[e.it]?.name || ''}`, 1.6); } if (T1 === 'block') v.msg('اتصدّت!', 1);
-        if (T1 === 'lap') { audio.play('lap'); v.msg(e.lap === w.laps - 1 ? 'آخر لفة!' : 'لفة ' + fmt(e.time), 2); } if (T1 === 'finish') { audio.play(k.rank <= 3 ? 'win' : 'lose'); this.big(v, w.karts.length > 1 ? 'المركز ' + k.rank : fmt(k.finish), 4); }
+        if (T1 === 'lap') { audio.play('lap'); v.msg(e.lap === w.laps - 1 ? 'آخر لفة!' : 'لفة ' + fmt(e.time), 2); } if (T1 === 'finish') { if (k.rank <= 3) for (let i = 0; i < 3; i++) setTimeout(() => { if (!this.dead) rs.burst(k.x, k.y + 2.5, k.z, [0xff4d5e, 0xffc93c, 0x2ed8c3, 0xc98bff, 0xffffff], 34, { sp: 9, vy: 9, g: 9, life: 1.6, size: 0.3 }); }, i * 450); v.el.msg.textContent = ''; audio.play(k.rank <= 3 ? 'win' : 'lose'); this.big(v, this.views.length > 1 ? k.rank === 1 || this.views.every(q => q === v || q.k.rank > k.rank) ? 'كسبت!' : 'المركز ' + k.rank : w.karts.length > 1 ? 'المركز ' + k.rank : fmt(k.finish), 4); }
       }
       if (T1 === 'use' || T1 === 'shot' || T1 === 'sand') rs.use(k, e.it, e.s);
       if (v && T1 === 'tnt') { v.msg('نط بسرعة وهز الصندوق من فوقك!', 2.8); rumble(v.src.pad, 0.5, 300); } if (v && T1 === 'shake') { v.msg('هربت منه!', 1.2); audio.play('land'); } if (T1 === 'shake') { rs.burst(k.x, k.y + 1.5, k.z, [0xf4ab16, 0x8a5a34, 0xffffff], 14); }
@@ -167,9 +189,12 @@ export class Race {
   }
   live() { if (this.wait) { this.wait = null; this.views[0].el.msg.textContent = ''; } }
   finishCheck(dt) {
+    if (this.views.length > 1 && !this.over && this.views.some(v => v.k.finish) && !this.views.every(v => v.k.finish)) {   // nobody waits forever for the last friend
+      this.left = (this.left ?? 40) - dt; const s = Math.ceil(this.left); if (s !== this.leftS && (s <= 10 || s === 40)) { this.leftS = s; for (const v of this.views) if (!v.k.finish) v.msg(`السباق هيقفل بعد ${s}`, 1.5); } if (this.left <= 0) for (const v of this.views) if (!v.k.finish) this.w.finish(v.k, this.w.clock(v.k));
+    }
     if (this.over || this.net || !this.views.every(v => v.k.finish)) return; this.doneT += dt; if (this.doneT < 4) return; this.over = true;
     const w = this.w; for (let i = 0; i < 60 * 150 && w.karts.some(k => !k.finish); i++) { w.step(); w.events.length = 0; }   // let the remaining bots finish off-screen
-    this.onDone(w.order.map(k => ({ kid: k.kid, name: k.name, char: k.char, kart: k.kart, paint: k.paint, hat: k.hat, bot: k.bot, me: !!k.view, time: k.finish, best: k.bestLap })), this);
+    this.onDone(w.order.map(k => ({ kid: k.kid, name: k.name, char: k.char, kart: k.kart, paint: k.paint, hat: k.hat, bot: k.bot, me: !!k.view, time: k.finish, best: k.bestLap, hits: k.hits })), this);
   }
   end() { this.dead = true; this.rs.dispose(); this.root.replaceChildren(); document.body.classList.remove('racing'); audio.setEngines(0); }
 }

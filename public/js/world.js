@@ -50,7 +50,7 @@ export const START = 240; // countdown length in ticks
 export const encode = i => [Math.round(clamp(i.steer, -1, 1) * 100), (i.gas > 0.3 ? 1 : 0) | (i.brake > 0.3 ? 2 : 0) | (i.hop ? 4 : 0) | (i.turbo ? 8 : 0) | (i.item ? 16 : 0) | (i.back ? 32 : 0) | (i.up ? 64 : 0) | (i.down ? 128 : 0)];
 export const decode = (st, b) => ({ steer: clamp(st, -100, 100) / 100, gas: b & 1 ? 1 : 0, brake: b & 2 ? 1 : 0, hop: !!(b & 4), turbo: !!(b & 8), item: !!(b & 16), back: !!(b & 32), up: !!(b & 64), down: !!(b & 128) });
 // Everything stepOne() reads or writes; sent to a kart's own driver so prediction can rewind and replay.
-const SELF = ['x','y','z','yaw','v','vy','kx','kz','slip','steer','ground','air','hint','s','lat','prog','slope','off','drift','hopHeld','meter','chain','lock','boostT','boostP','spin','safe','shield','hide','tnt','tntN','tiny','rev','revDead','stuck','roll','item','itemN','dates','padT','lap','lapStart','bestLap','tick','wrong'];
+const SELF = ['x','y','z','yaw','v','vy','kx','kz','slip','steer','ground','air','hint','s','lat','prog','slope','off','drift','hopHeld','meter','chain','lock','boostT','boostP','spin','safe','shield','hide','tnt','tntN','tiny','rev','revDead','stuck','roll','item','itemN','dates','padT','draft','lap','lapStart','bestLap','tick','wrong'];
 
 export const noInput = () => ({ steer: 0, gas: 0, brake: 0, hop: false, turbo: false, item: false, back: false, up: false, down: false });
 
@@ -74,7 +74,7 @@ export class World {
       kid: e.kid, char: e.char, name: e.name, bot: !!e.bot, local: e.local !== false, stats: stats(e.char, e.kart), kart: e.kart | 0, paint: e.paint | 0, hat: e.hat | 0, pid: e.pid || 0, queue: null, credit: 0, starve: 0, ack: 0, inp: noInput(), prev: noInput(),
       x: s.x, y: s.y, z: s.z, yaw: Math.atan2(p.tx[i], p.tz[i]), v: 0, vy: 0, kx: 0, kz: 0, slip: 0, steer: 0, ground: true, air: 0,
       hint: i, s: i, lat: s.lat, prog: i - p.n, slope: 0, off: false,
-      drift: 0, hopHeld: false, meter: 0, chain: 0, lock: false, boostT: 0, boostP: 0, spin: 0, safe: 0, shield: 0, hide: 0, tnt: 0, tntN: 0, tntBy: -1, tiny: 0, padT: 0, tick: 0, rev: 0, revDead: 0,
+      drift: 0, hopHeld: false, meter: 0, chain: 0, lock: false, boostT: 0, boostP: 0, spin: 0, safe: 0, shield: 0, hide: 0, tnt: 0, tntN: 0, tntBy: -1, tiny: 0, draft: 0, padT: 0, tick: 0, rev: 0, revDead: 0,
       dates: 0, item: null, itemN: 0, roll: 0, rank: g + 1, finish: 0, lap: 0, lapStart: 0, bestLap: 0, wrong: 0, stuck: 0, ex: 0, ey: 0, ez: 0, eyaw: 0,
       ai: { lane: (this.rand() - 0.5) * 6, laneT: 0, useT: 2, skill: 0.9 + this.rand() * 0.1 }, net: null,
     };
@@ -142,6 +142,9 @@ export class World {
     const brake = inp.brake || (inp.down && !inp.gas);           // d-pad down reverses when the gas is released
     k.steer += (inp.steer - k.steer) * Math.min(1, DT * 12);
     const spinning = k.spin > 0;
+    // --- slipstream: stay right behind someone for a moment and get slung forward ---
+    let tow = false; if (k.ground && k.v > 18 && k.boostT <= 0 && !spinning && !k.off && !k.finish) { const sn = Math.sin(k.yaw), cs = Math.cos(k.yaw); for (const o of this.karts) { if (o === k || o.finish || o.v < 15 || o.hide > 0) continue; const dx = o.x - k.x, dz = o.z - k.z, f = dx * sn + dz * cs; if (f > 3 && f < 15 && Math.abs(dx * cs - dz * sn) < 1.7) { tow = true; break; } } }
+    k.draft = tow ? k.draft + DT : Math.max(0, k.draft - 2 * DT); if (k.draft > (k.bot ? 2.6 : 1.2)) { k.draft = 0; this.boost(k, 0.9, 7); this.emit('draft', k); }
     // --- speed ---
     const boosting = k.boostT > 0; if (boosting) k.boostT -= DT;
     let top = this.topSpeed(k), acc = 15 + k.stats.accel;
@@ -259,7 +262,7 @@ export class World {
     if (this.client) return;                // the server spawns everything other racers can touch
     if (it === 'sand') { this.applySand(k.kid, pow ? 5 : 3.5); return; }
     let target = -1;
-    if (it === 'meteor' || it === 'rocket') { const a = this.order[k.rank - 2]; target = a && !a.finish && a.hide <= 0 ? a.kid : -1; }
+    if (it === 'meteor' || it === 'rocket') { const a = this.aim ? this.aim(k) : this.order[k.rank - 2]; target = a && !a.finish && a.hide <= 0 ? a.kid : -1; }
     if (it === 'storm') { const a = this.order.find(o => !o.finish && o !== k); target = a ? a.kid : -1; }
     const drop = DROPS.has(it), lob = drop && up, rear = !lob && (drop || (it === 'melon' && back)), d = rear ? -3.4 : 3;
     const s = { id: k.kid * 1000 + (this.pid++ % 1000), type: it, owner: k.kid, x: k.x + Math.sin(k.yaw) * d, z: k.z + Math.cos(k.yaw) * d, y: k.y, yaw: k.yaw + (rear ? Math.PI : 0), hint: k.hint, target, pow, v: lob ? Math.max(0, k.v) + 21 : { meteor: 46, rocket: 53, melon: 50, storm: 58 }[it] || 0 }; if (lob) s.fly = LOB;
@@ -409,7 +412,7 @@ export class World {
   }
 }
 /** Raise this whenever racers, items or driving rules change: a game and a server with different rules cannot race together. */
-export const RULES = 2;
+export const RULES = 3;
 export const NET_EVENTS = new Set(['use', 'shot', 'sand', 'hit', 'block', 'crate', 'date', 'pop', 'boom', 'finish', 'lap', 'bump', 'tnt', 'shake']);
 export function stats(c, kart = 0) { const a = CHARS[c], b = KARTS[kart] || KARTS[0]; return { id: a.id, speed: a.speed + b.speed, accel: a.accel + b.accel, turn: a.turn + b.turn }; }
 export function wrapN(d, n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; }

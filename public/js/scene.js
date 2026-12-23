@@ -29,7 +29,7 @@ export const preload = theme => { const th = THEMES[theme]; th.tex.forEach(n => 
 const SURF = {}; const surfaces = name => SURF[name] ||= (() => { const th = THEMES[name], mat = map => new T.MeshLambertMaterial({ vertexColors: true, map, side: T.DoubleSide }); return { road: dress(mat(pic(th.tex[0])), { gloss: { souq: 0.7, snow: 0.75, sweets: 0.5, harbor: 0.3 }[name] || 0.12 }), side: mat(pic(th.tex[1])), wall: mat(pic(th.tex[2])), cliff: mat(pic('cliff-' + name)), flat: mat(null), mud: mat(pic('mud')), water: dress(mat(pic('water')), { gloss: 1 }), ice: dress(mat(pic('ice')), { gloss: 1 }), sky: new T.MeshBasicMaterial({ map: pic('sky-' + name, true), side: T.BackSide, fog: false, depthWrite: false, toneMapped: false }) }; })();
 export class RaceScene {
   constructor(world, quality, views = 1) {
-    this.w = world; this.q = quality; this.many = views > 1; this.sh = quality === 2 || (quality === 1 && !this.many); const th = this.th = THEMES[world.def.theme], s = this.scene = new T.Scene();
+    this.w = world; this.q = quality; this.many = views > 1; this.sh = quality === 2 || (quality === 1 && views < 3); const th = this.th = THEMES[world.def.theme], s = this.scene = new T.Scene();
     this.own = [];                                    // GPU resources to free when leaving the race
     s.fog = new T.Fog(th.fog, th.far * 0.35, th.far); s.background = new T.Color(th.fog); s.userData.grade = GRADE[world.def.theme];
     s.add(new T.HemisphereLight(th.amb, th.g[1], th.ai)); const sun = this.sun = new T.DirectionalLight(th.light, th.si); const az = th.sun[0] * Math.PI * 2, po = th.sun[1] * Math.PI, sd = this.sunD = new T.Vector3(-Math.cos(az) * Math.sin(po), Math.cos(po), Math.sin(az) * Math.sin(po)).applyAxisAngle(new T.Vector3(0, 1, 0), 0.9); this.sunO = new T.Vector3(sd.x, 0, sd.z).setLength(52).setY(74); sun.position.copy(this.sunO); s.add(sun, sun.target);
@@ -157,9 +157,9 @@ export class RaceScene {
     return v;
   }
   skid(x, z, y, yaw) { if (!this.sk) { const g = this.keep(new T.PlaneGeometry(0.3, 1.1)); g.rotateX(-Math.PI / 2); this.sk = new T.InstancedMesh(g, this.keep(new T.MeshBasicMaterial({ color: 0x1a1018, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })), 420); this.sk.frustumCulled = false; this.sk.count = 0; this.skI = 0; this.keep(this.sk); this.scene.add(this.sk); } const o = this.tmp ||= new T.Object3D(); o.position.set(x, y + 0.05, z); o.rotation.set(0, yaw, 0); o.scale.setScalar(1); o.updateMatrix(); this.sk.setMatrixAt(this.skI, o.matrix); this.skI = (this.skI + 1) % 420; this.sk.count = Math.max(this.sk.count, this.skI); this.sk.instanceMatrix.needsUpdate = true; }
-  tag(v, text) {
-    const t = this.keep(canvasTex(256, 64, (g, w, h) => { g.font = '700 34px Cairo'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = '#1b1030'; g.strokeText(text, w / 2, h / 2); g.fillStyle = '#fff'; g.fillText(text, w / 2, h / 2); }, false));
-    const s = new T.Sprite(this.keep(new T.SpriteMaterial({ map: t, depthWrite: false }))); s.scale.set(4, 1, 1); s.position.y = 3.1; v.root.add(s); v.tagS = s;
+  tag(v, text, color = '#fff') {
+    const t = this.keep(canvasTex(256, 64, (g, w, h) => { g.font = '700 34px Cairo'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = '#1b1030'; g.strokeText(text, w / 2, h / 2); g.fillStyle = color; g.fillText(text, w / 2, h / 2); }, false));
+    const s = new T.Sprite(this.keep(new T.SpriteMaterial({ map: t, depthWrite: false }))); s.scale.set(2.9, 0.72, 1); s.position.y = 2.95; v.root.add(s); v.tagS = s; return s;
   }
   // ---- particles: one draw call for everything ----
   particles() {
@@ -230,6 +230,8 @@ export class RaceScene {
   }
   burst(x, y, z, colors, n, o) { for (let i = 0; i < n; i++) this.puff(x, y + 0.6, z, colors[i % colors.length], { sp: 6, vy: 4, g: 12, life: 0.7, size: 0.4, grow: 0, ...o }); }
 
+  /** Points the shadow-casting sun at one player's surroundings. */
+  aim(p) { if (this.sh) { this.sun.position.copy(p).add(this.sunO); this.sun.target.position.copy(p); this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld(); } }
   /** a = interpolation between the last two physics steps */
   update(dt, a, focus) {
     this.t += dt; if (this.domeM) this.domeM.uniforms.t.value = this.flameM.uniforms.t.value = this.t; const w = this.w, p = w.path, t = this.t, o = this.tmp ||= new T.Object3D();
@@ -273,6 +275,7 @@ export class RaceScene {
     const it = !k.roll && !k.finish && k.item ? shape(k.item) : ''; if (v.it !== it) { v.it = it; if (!v.held) { v.held = new T.Mesh(undefined, shiny); v.held.position.set(0, 2.35, -1.25); v.root.add(v.held); } v.held.visible = !!it && !k.view; v.heldT = 0; if (it) { v.held.geometry = model(it); v.held.scale.setScalar(v.heldS = PROP[it] || 0.45); } } if (v.held?.visible) { v.heldT += dt; v.held.scale.setScalar(v.heldS * pop(v.heldT * 3)); v.held.rotation.y = this.t * 2.5; v.held.position.y = 2.35 + Math.sin(this.t * 4) * 0.08; }
     const hid = k.hide > 0 && !v.act; r.visible = !hid || (k.view && Math.sin(this.t * 30) > -0.2); v.shadow.visible = !hid; v.shadow.position.set(x, g + 0.06, z); v.shadow.scale.setScalar(Math.max(0.4, 1 - (y - g) * 0.15)); if (v.tagS) v.tagS.visible = !hid;
     if (hid) return; const fx = Math.sin(r.rotation.y), fz = Math.cos(r.rotation.y);
+    if (k.draft > 0.25 && !k.bot) for (const q of [-1, 1]) this.puff(x + fx * 3 + fz * q * 1.1, y + 0.7 + Math.random() * 0.8, z + fz * 3 - fx * q * 1.1, 0xffffff, { vx: -fx * 16, vz: -fz * 16, vy: 0, sp: 0.4, life: 0.24, size: 0.12 + k.draft * 0.12, grow: 0, a: 0.55 });
     if (k.drift && k.ground && (v.skN = (v.skN || 0) + dt * k.v) > 1) { v.skN = 0; for (const q of [-0.84, 0.84]) this.skid(x - fx * 0.8 + fz * q, z - fz * 0.8 - fx * q, g, yaw); }
     if (k.drift && k.ground && Math.random() < 0.75) { const s = Math.random() < 0.5 ? 0.8 : -0.8, hot = k.meter > 0.5; this.puff(x - fx * 0.9 + fz * s, y + 0.2, z - fz * 0.9 - fx * s, hot ? (k.chain ? 0xff5a1f : 0xffc93c) : 0xf2efe6, { life: hot ? 0.3 : 0.45, size: hot ? 0.3 : 0.5, sp: hot ? 3 : 0.8 }); }
     if (k.off && k.ground && k.v > 8 && Math.random() < 0.5) this.puff(x - fx, y + 0.2, z - fz, this.th.g[1], { life: 0.5, size: 0.6, a: 0.6 });
