@@ -1,3 +1,3 @@
-// Put your public server address here before building the exe, e.g. 'https://my-kart.onrender.com'.
-// Empty = use whichever server delivered the page (the exe starts one on this PC).
-export const SERVER = '';
+// The public game server the Windows game connects to (see DEPLOY.md). Players can still type another address in the online screen.
+// Opened in a browser, the game always uses the server that delivered the page.
+export const SERVER = 'https://srv2303532.hstgr.cloud';

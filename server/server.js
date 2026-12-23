@@ -11,7 +11,7 @@ import { Rooms, send, str } from './rooms.js';
 import { RULES } from '../public/js/world.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), PORT = +process.env.PORT || 8090, ROOT = path.join(HERE, '..', 'public');
-const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const TRUST_PROXY = process.env.TRUST_PROXY === '1', ONLINE_ONLY = process.env.ONLINE_ONLY === '1', MAX_CLIENTS = +process.env.MAX_CLIENTS || 1000;   // ONLINE_ONLY: a public server that hosts rooms without handing out the game files
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml' };
 const accounts = new Accounts(process.env.DATA_DIR || path.join(HERE, 'data')), rooms = new Rooms(accounts);
 const lanUrls = () => Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => `http://${i.address}:${PORT}`);
@@ -19,6 +19,7 @@ const lanUrls = () => Object.values(os.networkInterfaces()).flat().filter(i => i
 const server = http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
   if (p === '/health') { res.end('ok'); return; }
+  if (ONLINE_ONLY) { res.writeHead(p === '/' ? 200 : 404, { 'content-type': 'text/plain; charset=utf-8' }).end(p === '/' ? 'Zawbaa Kart online server' : ''); return; }
   const file = path.normalize(path.join(ROOT, p === '/' ? 'index.html' : p));
   if (!file.startsWith(ROOT + path.sep) || !MIME[path.extname(file)]) { res.writeHead(404).end(); return; }
   fs.stat(file, (e, st) => {
@@ -47,7 +48,10 @@ const open = {
   resume(ws, m) { const u = accounts.resume(m.token); if (u) { ws.user = u; send(ws, { t: 'auth', user: me(u) }); } else send(ws, { t: 'noauth' }); },
   logout(ws, m) { accounts.logout(m.token); ws.user = null; send(ws, { t: 'noauth' }); },
   ver(ws, m) { ws.ver = m.v; send(ws, { t: 'ver', v: RULES }); },
-  create(ws, m) { if (current(ws)) rooms.create(ws, m); }, join(ws, m) { if (current(ws)) rooms.join(ws, m); }, quick(ws, m) { if (current(ws)) rooms.quick(ws, m); },
+  list(ws) { send(ws, { t: 'rooms', list: rooms.list() }); },
+  create(ws, m) { if (!current(ws)) return; if (limited('c' + ws.ip, 20)) return send(ws, { t: 'err', c: 'slow_down' }); rooms.create(ws, m); },
+  join(ws, m) { if (!current(ws)) return; if (!m.seat && limited('j' + ws.ip, 40)) return send(ws, { t: 'err', c: 'slow_down' }); rooms.join(ws, m); },   // room numbers are listed, so guessing passwords has to be slow
+  quick(ws, m) { if (current(ws)) rooms.quick(ws, m); }, link(ws, m) { rooms.link(ws, m); },
   boards(ws, m) { send(ws, { t: 'boards', key: str(m.key, 20), best: accounts.board(str(m.key, 20)), top: accounts.top() }); },
   ping(ws, m) { send(ws, { t: 'pong', n: +m.n || 0 }); },
   friends(ws) { if (ws.user) send(ws, { t: 'friends', list: friends(ws.user), me: me(ws.user) }); },
@@ -59,7 +63,7 @@ const open = {
   },
 };
 const inRoom = {
-  set: (ws, m) => rooms.set(ws, m), opts: (ws, m) => rooms.opts(ws, m), start: ws => rooms.startBy(ws), loaded: ws => rooms.loaded(ws), in: (ws, m) => rooms.input(ws, m), leave: ws => rooms.drop(ws, true),
+  set: (ws, m) => rooms.set(ws, m), opts: (ws, m) => rooms.opts(ws, m), start: ws => rooms.startBy(ws), loaded: ws => rooms.loaded(ws), in: (ws, m) => rooms.input(ws, m), leave: ws => rooms.drop(ws, true), kick: (ws, m) => rooms.kick(ws, m),
   chat(ws, m) { const s = str(m.s, 120); if (s) rooms.cast(ws.room, { t: 'chat', name: ws.p.name, s }); },
   invite(ws, m) {                                  // only friends who added each other can invite
     const u = ws.user, f = u && u.friends.includes(m.id) && accounts.db.users[m.id]; if (!f || !f.friends.includes(u.id) || limited('i' + u.id, 20)) return;
@@ -70,12 +74,14 @@ const inRoom = {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
 wss.on('connection', (ws, req) => {
   ws.ip = (TRUST_PROXY && String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim()) || req.socket.remoteAddress;
-  ws.alive = true; ws.fails = 0; ws.count = 0; ws.room = ws.p = ws.user = null; ws._socket.setNoDelay(true);
-  ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {}); ws.on('close', () => rooms.drop(ws));
+  ws.on('error', () => {}); if (wss.clients.size > MAX_CLIENTS) { ws.close(1013, 'busy'); return; }
+  ws.alive = true; ws.fails = 0; ws.count = 0; ws.room = ws.p = ws.user = ws.spare = null; ws._socket.setNoDelay(true);
+  ws.on('pong', () => { ws.alive = true; }); ws.on('close', () => rooms.drop(ws));
   ws.on('message', async raw => {
     if (++ws.count > 150) { if (ws.count > 1000) ws.terminate(); return; }
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
+    if (ws.spare) { if (m.t === 'in') rooms.input(ws.spare, m); else if (m.t === 'ping') open.ping(ws, m); return; }
     const h = Object.hasOwn(open, m.t) ? open[m.t] : ws.room && Object.hasOwn(inRoom, m.t) ? inRoom[m.t] : null;
     try { if (h) await h(ws, m); } catch (e) { console.error('handler', m.t, e); }
   });

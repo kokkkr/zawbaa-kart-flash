@@ -1,0 +1,22 @@
+# The public game server: the game itself, and Caddy in front of it for an encrypted (https/wss) address.
+# On the server:  cd /opt/zawbaa && docker compose -f deploy/docker-compose.yml up -d --build
+name: zawbaa
+services:
+  game:
+    build: ..
+    restart: unless-stopped
+    environment: { ONLINE_ONLY: "1", TRUST_PROXY: "1", MAX_ROOMS: "40", MAX_CLIENTS: "600" }
+    volumes: [ "data:/data" ]
+    mem_limit: 1g
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [ game ]
+    ports: [ "80:80", "443:443" ]
+    # Loses less time when a player's provider drops data (measured side by side with the defaults).
+    sysctls: { net.ipv4.tcp_congestion_control: bbr, net.ipv4.tcp_thin_linear_timeouts: "1", net.ipv4.tcp_slow_start_after_idle: "0", net.ipv4.tcp_notsent_lowat: "16384" }
+    environment: { DOMAIN: "${DOMAIN:-srv2303532.hstgr.cloud}" }
+    volumes: [ "./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data" ]
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+volumes: { data: {}, caddy: {} }

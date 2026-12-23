@@ -3,7 +3,7 @@ import { randomInt, randomBytes, createHash, timingSafeEqual } from 'node:crypto
 import { World, CHARS, KARTS, NET_EVENTS, DT, cupPts, cupAdd, cupOrder } from '../public/js/world.js';
 import { TRACKS, CUPS, cupMaps } from '../public/js/tracks.js';
 import { code } from './accounts.js';
-const MAX = 8, hash = s => createHash('sha256').update(s).digest();
+const MAX = 8, MAX_ROOMS = +process.env.MAX_ROOMS || 200, hash = s => createHash('sha256').update(s).digest();
 export const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n);
 const int = (v, a, b, d) => { v = Math.floor(+v); return v >= a && v <= b ? v : d; };
 export const send = (ws, m) => { if (ws && ws.readyState === 1) ws.send(typeof m === 'string' ? m : JSON.stringify(m)); };
@@ -12,9 +12,9 @@ const cleanOpts = (o, d = {}) => { o = o && typeof o === 'object' ? o : {}; retu
 export class Rooms {
   constructor(accounts) { this.acc = accounts; this.map = new Map(); this.last = performance.now(); this.debt = 0; }
   create(ws, m, pub = false) {
-    if (ws.room) return; if (this.map.size >= 200) return send(ws, { t: 'err', c: 'full_server' });
+    if (ws.room) return; if (this.map.size >= MAX_ROOMS) return send(ws, { t: 'err', c: 'full_server' });
     let id; do id = code(5); while (this.map.has(id));
-    const pw = str(m.pass, 24), r = { id, pub, pass: pw ? hash(pw) : null, host: 1, state: 'lobby', opts: cleanOpts(m.opts), players: [], invited: new Set(), autoAt: 0 };
+    const pw = str(m.pass, 24), r = { id, pub, pass: pw ? hash(pw) : null, host: 1, state: 'lobby', opts: cleanOpts(m.opts), players: [], invited: new Set(), banned: new Set(), autoAt: 0 };
     this.map.set(id, r); this.enter(ws, r, m);
   }
   join(ws, m) {
@@ -22,14 +22,24 @@ export class Rooms {
     const bad = c => { send(ws, { t: 'err', c }); if (++ws.fails >= 6) ws.close(4001, 'too many attempts'); };
     if (!r) return bad('no_room');
     const old = m.seat && r.players.find(p => p.seat === m.seat); if (old) return this.rejoin(ws, r, old);
+    if (r.banned.has(ws.user?.id) || r.banned.has(ws.ip)) return send(ws, { t: 'err', c: 'kicked' });
     if (r.pass && !(ws.user && r.invited.has(ws.user.id)) && !timingSafeEqual(r.pass, hash(str(m.pass, 24)))) return bad('bad_pass');
     if (r.players.length >= MAX) return send(ws, { t: 'err', c: 'full' });
     if (r.state !== 'lobby') return send(ws, { t: 'err', c: 'racing' });
     this.enter(ws, r, m);
   }
+  /** What the room browser shows: rooms you can join first, then the ones racing. Never the password itself. */
+  list() {
+    const a = []; for (const r of this.map.values()) { const live = r.players.filter(p => p.ws), host = live.find(p => p.pid === r.host) || live[0]; if (host) a.push({ id: r.id, name: host.name, char: host.char, pub: r.pub, locked: !!r.pass, n: r.players.length, max: MAX, racing: r.state !== 'lobby', track: r.opts.track, cup: r.opts.cup, cls: r.opts.cls, laps: r.opts.laps }); }
+    const rank = e => (e.racing ? 2 : 0) + (e.n >= e.max ? 1 : 0); return a.sort((x, y) => rank(x) - rank(y)).slice(0, 60);
+  }
+  kick(ws, m) {
+    const r = ws.room, p = r.players.find(q => q.pid === m.pid); if (r.pub || ws.p.pid !== r.host || r.state !== 'lobby' || !p?.ws || p === ws.p) return;
+    const out = p.ws; r.banned.add(p.uid || out.ip); if (p.uid) r.invited.delete(p.uid); this.drop(out, true); send(out, { t: 'kicked' });
+  }
   quick(ws, m) {
     if (ws.room) return;
-    for (const r of this.map.values()) if (r.pub && r.state === 'lobby' && r.players.length < MAX) return this.enter(ws, r, m);
+    for (const r of this.map.values()) if (r.pub && r.state === 'lobby' && r.players.length < MAX && !r.banned.has(ws.ip)) return this.enter(ws, r, m);
     this.create(ws, { ...m, pass: '', opts: { track: randomInt(TRACKS.length), laps: 3, bots: 4 } }, true);
   }
   look(p, m) { p.char = int(m.char, 0, CHARS.length - 1, p.char ?? 0); p.kart = int(m.kart, 0, KARTS.length - 1, p.kart ?? 0); p.paint = int(m.paint, 0, 15, p.paint ?? 0); p.hat = int(m.hat, 0, 15, p.hat ?? 0); }
@@ -41,7 +51,7 @@ export class Rooms {
     send(ws, { t: 'joined', you: pid, id: r.id, seat: p.seat }); this.sync(r);
   }
   rejoin(ws, r, p) {
-    if (p.ws && p.ws !== ws) { p.ws.room = p.ws.p = null; p.ws.close(4002, 'replaced'); }
+    this.unlink(p); if (p.ws && p.ws !== ws) { p.ws.room = p.ws.p = null; p.ws.close(4002, 'replaced'); }
     p.ws = ws; ws.room = r; ws.p = p; ws.fails = 0; send(ws, { t: 'joined', you: p.pid, id: r.id, seat: p.seat });
     if (r.state === 'race' || r.state === 'loading') {
       const w = r.world, k = w.karts.find(q => q.pid === p.pid);
@@ -52,8 +62,15 @@ export class Rooms {
     }
     this.sync(r);
   }
+  /** A spare line for a player already in the room: carries their input and a copy of the race state, nothing else. */
+  link(ws, m) {
+    if (ws.room || ws.spare) return; const r = this.map.get(str(m.id, 5)), p = r && typeof m.seat === 'string' && r.players.find(q => q.seat === m.seat); if (!p?.ws) return ws.close(4003, 'no seat');
+    p.spares ||= new Set(); if (p.spares.size >= 4) return ws.close(4003, 'enough'); p.spares.add(ws); ws.spare = { room: r, p };
+  }
+  unlink(p) { for (const l of p.spares || []) { l.spare = null; l.close(4000, 'done'); } p.spares = null; }
   drop(ws, quit) {
-    const r = ws.room, p = ws.p; if (!r) return; ws.room = ws.p = null; p.ws = null;
+    if (ws.spare) { ws.spare.p.spares?.delete(ws); ws.spare = null; return; }
+    const r = ws.room, p = ws.p; if (!r) return; ws.room = ws.p = null; p.ws = null; this.unlink(p);
     if (r.world) { const k = r.world.karts.find(q => q.pid === p.pid); if (k) { k.queue = null; k.bot = true; } }
     if (quit || r.state === 'lobby') r.players = r.players.filter(q => q !== p);     // mid-race drops keep their seat for a reconnect
     const live = r.players.filter(q => q.ws);
@@ -85,7 +102,7 @@ export class Rooms {
     this.cast(r, { t: 'start', seed: r.seed, grid: r.grid, opts: r.opts, cup: r.cup ? r.cup.i : null }); r.loadBy = Date.now() + 20000;
   }
   loaded(ws) { ws.p.loaded = true; this.maybeGo(ws.room); }
-  maybeGo(r, force) { if (r.state !== 'loading' || !(force || r.players.every(p => p.loaded || !p.ws))) return; r.state = 'race'; this.cast(r, { t: 'go' }); }
+  maybeGo(r, force) { if (r.state !== 'loading' || !(force || r.players.every(p => p.loaded || !p.ws))) return; r.state = 'race'; this.cast(r, { t: 'go' }); for (const p of r.players) for (const l of p.spares || []) send(l, { t: 'go' }); }
   input(ws, m) {
     const r = ws.room, p = ws.p; if (r.state !== 'race' || !Array.isArray(m.q)) return;
     const k = r.world.karts.find(q => q.pid === p.pid); if (!k || !k.queue) return;
@@ -112,7 +129,7 @@ export class Rooms {
         w.events.length = 0;
         if (w.tick % 3 === 0) {
           const all = JSON.stringify(w.karts.map(k => w.pack(k)));
-          for (const p of r.players) if (p.ws) { const k = w.karts.find(q => q.pid === p.pid); send(p.ws, `{"t":"st","n":${w.tick},"k":${all}${k && !k.finish ? `,"me":${JSON.stringify(w.packSelf(k))}` : ''}}`); }
+          for (const p of r.players) if (p.ws) { const k = w.karts.find(q => q.pid === p.pid); const s = `{"t":"st","n":${w.tick},"k":${all}${k && !k.finish ? `,"me":${JSON.stringify(w.packSelf(k))}` : ''}}`; send(p.ws, s); for (const l of p.spares || []) send(l, s); }
         }
         const human = w.karts.filter(k => k.pid && !k.bot);
         if ((human.length && human.every(k => k.finish)) || (r.firstFin && w.time - r.firstFin > 40) || w.time > 900 || !w.karts.some(k => !k.finish)) { this.end(r); break; }

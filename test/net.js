@@ -27,6 +27,10 @@ try {
   c.send({ t: 'resume', token: au.token }); ok((await c.has('auth'))?.user.id === au.user.id, 'session token signs back in');
   await wait(500); const raw = fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8'); ok(!raw.includes('test-pass') && !raw.includes(au.token), 'no plain passwords or tokens on disk');
   a.send({ t: 'create', char: 1, pass: 'secret', opts: { track: 1, bots: 2, laps: 1 } }); const id = (await a.has('joined')).id; ok(/^[A-Z2-9]{5}$/.test(id), 'room ' + id);
+  const rl = async n => { n.log.length = 0; n.send({ t: 'list' }); return (await n.has('rooms')).list; }, seen1 = (await rl(c)).find(r => r.id === id); ok(seen1?.locked && seen1.name === 'Ali_1' && seen1.n === 1 && !JSON.stringify(seen1).includes('secret'), 'room is listed with its owner and a lock, without the password');
+  const g = await cli(), g2 = await cli(); g.send({ t: 'create', name: 'هاني', pass: '', opts: {} }); const gid = (await g.has('joined')).id; g2.send({ t: 'join', id: gid, name: 'ضيف' }); const gp = (await g2.has('joined')).you; g2.send({ t: 'kick', pid: 1 }); await wait(150); ok(g.last('room').players.length === 2 && !g.last('kicked'), 'only the owner can remove players');
+  g.send({ t: 'kick', pid: gp }); ok(!!(await g2.has('kicked')) && g.last('room').players.length === 1, 'owner removes a player'); g2.send({ t: 'join', id: gid }); ok(!!(await g2.has('err', e => e.c === 'kicked')), 'a removed player cannot come back');
+  g.send({ t: 'leave' }); await wait(100); ok(!(await rl(c)).some(r => r.id === gid), 'an empty room leaves the list'); g.close(); g2.close();
   b.send({ t: 'join', id, pass: 'nope' }); ok(!!(await b.has('err', e => e.c === 'bad_pass')), 'wrong room password refused');
   a.send({ t: 'friend', id: bu.user.id }); await a.has('friends'); a.send({ t: 'invite', id: bu.user.id }); await wait(250); ok(!b.last('invite'), 'one-sided friend cannot invite');
   b.send({ t: 'friend', id: au.user.id }); await b.has('friends'); a.send({ t: 'invite', id: bu.user.id }); ok((await b.has('invite'))?.id === id, 'mutual friend invite arrives');
@@ -36,13 +40,14 @@ try {
   const sides = {}; const side = (n, name) => {
     n.on('start', m => { const pid = n.last('joined').you; sides[name] = new NetRace(n, m, pid); n.send({ t: 'loaded' }); }).on('go', () => { sides[name].live = true; }).on('st', m => sides[name].state(m)).on('ev', m => sides[name].world.applyEvent(m.ev)); };
   side(a, 'a'); side(b, 'b'); a.send({ t: 'start' }); await b.has('go'); ok(b.last('start').grid.length === 4, 'race started with 2 players + 2 bots');
-  c.send({ t: 'join', id, pass: 'secret' }); ok(!!(await c.has('err', e => e.c === 'racing')), 'cannot join mid-race');
+  c.send({ t: 'join', id, pass: 'secret' }); ok(!!(await c.has('err', e => e.c === 'racing')), 'cannot join mid-race'); ok((await rl(c)).find(r => r.id === id)?.racing, 'the list says it is racing');
   // Drive both clients with the bot brain, exactly as a person's inputs would arrive.
   let last = performance.now(), acc = 0; const drive = setInterval(() => { const t = performance.now(); acc = Math.min(0.2, acc + (t - last) / 1000); last = t; while (acc > 1 / 60) { acc -= 1 / 60; for (const s of Object.values(sides)) if (s.live) { const k = s.me; let i = { ...k.inp }; if (k.local) { s.world.think(k); i = { ...k.inp }; if (k.tick < 240) i.gas = k.tick > 175 ? 1 : 0; } s.step(i); s.world.events.length = 0; } } }, 8);
   await wait(7000);
   const seen = () => { const k = sides.b.world.karts.find(q => q.pid === 1), m = sides.a.me; return Math.hypot(k.x - m.x, k.z - m.z); };
   ok(sides.a.me.v > 15 && seen() < 14, `other player sees me within ${seen().toFixed(1)}m at speed ${sides.a.me.v.toFixed(0)}`);
   a.send({ t: 'ev', ev: { e: 'fin', time: 1 } }); a.send({ t: 'st', k: [[0, 999, 0, 999]] }); a.send({ t: 'finish', time: 1 }); await wait(400); ok(!a.last('results') && sides.a.world.karts.every(k => !k.finish), 'forged finish and position ignored');
+  ok(a.help.length > 0 && a.help.every(h => h.ws.readyState === 1), 'spare lines are open'); { const n0 = sides.a.seen; a.ws.pause(); await wait(500); ok(sides.a.seen > n0 + 15, 'a stuck main line does not freeze the race'); a.ws.resume(); } const thief = await cli(); thief.send({ t: 'link', id, seat: 'guess' }); await wait(200); ok(thief.ws === null, 'a spare line needs the seat key');
   const seat = b.last('joined').seat; b.ws.terminate(); sides.b.live = false; ok((await a.has('left'))?.quit === false, 'disconnect noticed'); await wait(1500);
   const b2 = await cli(Laggy); side(b2, 'b'); b2.send({ t: 'join', id, seat }); ok(!!(await b2.has('start', m => !!m.resume)), 'reconnected into the running race');
   await wait(2500); ok(sides.b.live && sides.b.me.v > 10, 'driving again after reconnect');
