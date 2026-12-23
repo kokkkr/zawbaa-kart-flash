@@ -1,5 +1,5 @@
 // Connection to the game server, and the client half of an online race (prediction + correction).
-import { World, encode, decode } from './world.js';
+import { World, encode, decode, RULES } from './world.js';
 import { TRACKS } from './tracks.js';
 
 export class Net {
@@ -12,10 +12,10 @@ export class Net {
     return new Promise((res, rej) => {
       let ws; try { ws = this.ws = new this.WS(url); } catch (e) { rej(e); return; }
       const t = setTimeout(() => { rej(new Error('timeout')); ws.close(); }, 45000); // free hosts can take a while to wake up
-      ws.onopen = () => { clearTimeout(t); this.pt = setInterval(() => this.send({ t: 'ping', n: performance.now() }), 2000); res(); };
+      ws.onopen = () => { clearTimeout(t); this.ver = 0; this.send({ t: 'ver', v: RULES }); this.pt = setInterval(() => this.send({ t: 'ping', n: performance.now() }), 2000); res(); };
       ws.onerror = () => { clearTimeout(t); rej(new Error('connect')); };
       ws.onclose = () => { clearInterval(this.pt); if (this.ws === ws) { this.ws = null; this.fire('down'); } };
-      ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'pong') this.rtt = performance.now() - m.n; else this.fire(m.t, m); };
+      ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'pong') this.rtt = performance.now() - m.n; else if (m.t === 'ver') this.ver = m.v; else this.fire(m.t, m); };
     });
   }
   send(m) { if (this.up) this.ws.send(JSON.stringify(m)); }

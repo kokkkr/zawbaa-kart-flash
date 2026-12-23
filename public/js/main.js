@@ -1,12 +1,12 @@
 // Menus, garage, settings, local modes and online screens.
-import { World, CHARS, KARTS, CLASSES, stats } from './world.js';
+import { World, CHARS, KARTS, CLASSES, RULES, stats } from './world.js';
 import { TRACKS, buildPath } from './tracks.js';
 import { PAINTS, HATS } from './models.js';
 import { preload } from './scene.js';
 import { Stage, Attract, Podium, Race, h, fmt, face } from './game.js';
 import { Net, NetRace } from './net.js';
 import * as audio from './audio.js';
-import { ACTIONS, DEF_KEYS, DEF_PAD, padName, keyName, pads, stick, keys } from './input.js';
+import { ACTIONS, DEF_KEYS, DEF_PAD, padName, keyName, pads, std, isPS, cal, PADN, keys } from './input.js';
 import { SERVER } from './config.js';
 
 // ---------------- saved data ----------------
@@ -14,6 +14,7 @@ const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem
 const S = load('settings', { sfx: 0.4, music: 0.25, vol: 0, quality: 1, scale: 1, retro: false, cap: 0, server: '', keys: DEF_KEYS, pads: [DEF_PAD, DEF_PAD, DEF_PAD, DEF_PAD], showFps: false, vsync: true });
 const P = load('profile', { name: '', coins: 0, karts: [0, 1], paints: [0, 1, 2, 3, 4], hats: [0], looks: [0, 1, 2, 3].map(i => ({ char: i, kart: 0, paint: i, hat: 0 })), trial: {}, races: 0, wins: 0 });
 if (S.vol !== 2) { S.sfx = 0.4; S.music = 0.25; S.vol = 2; }   // one-time reset of the old, too loud defaults
+S.keys = S.keys.map((k, i) => ({ ...DEF_KEYS[i], ...k })); if (S.padV !== 2) { S.pads = S.pads.map(() => ({ ...DEF_PAD })); S.padV = 2; } Object.assign(cal, S.cal ||= {});   // new classic controller layout
 const save = () => { localStorage.setItem('zk.settings', JSON.stringify(S)); localStorage.setItem('zk.profile', JSON.stringify(P)); };
 const COST = { karts: i => KARTS[i].cost, paints: () => 60, hats: () => 100 }, PTS = [10, 8, 6, 5, 4, 3, 2, 1], app = window.zk;
 
@@ -30,7 +31,7 @@ const head = (t, sub) => h('header', '', backTo_ ? btn('رجوع', () => backTo?
 // The menu background is built after the menu itself is on screen, and survives trips to the garage.
 let att = null, attT = 0, lastTrack;
 function setShow(o) { clearTimeout(attT); attT = 0; const s = stage.show; if (s && s !== o && s !== podium && s !== att) s.end(); if (att && o !== podium && o !== att) { att.end(); att = null; } stage.show = o; }
-const attract = () => { audio.music('menu'); if (att) { if (stage.show !== att) setShow(att); return; } if (attT) return; setShow(null); attT = setTimeout(() => { attT = 0; const a = new Attract(stage, lastTrack), id = attT = -1; stage.r.compileAsync(a.rs.scene, a.cam).catch(() => {}).then(() => { if (attT !== id) return a.end(); attT = 0; setShow(att = a); for (const d of TRACKS) preload(d.theme); }); }, 60); };
+const attract = () => { audio.music('menu'); if (att) { if (stage.show !== att) setShow(att); return; } if (attT) return; setShow(null); attT = setTimeout(() => { attT = 0; const a = new Attract(stage, lastTrack), id = attT = -1; stage.compile(a.rs.scene, a.cam).catch(() => {}).then(() => { if (attT !== id) return a.end(); attT = 0; setShow(att = a); for (const d of TRACKS) preload(d.theme); }); }, 60); };
 const showPodium = () => { podium ||= new Podium(stage); setShow(podium); };
 
 // ---------------- main menu ----------------
@@ -80,13 +81,14 @@ function split() {
   show('split', menu, head('شاشة مقسومة', 'كل لاعب يختار الكيبورد أو الدراع بتاعه'), h('section', 'panel', labelled('عدد اللاعبين', choice([[2, '2'], [3, '3'], [4, '4']], n, v => { fix(v); split(); })),
     srcSel.map((s, i) => labelled(`لاعب ${i + 1}`, choice(av.map(a => [a.id, a.l]), s, v => { const j = srcSel.indexOf(v); if (j >= 0) srcSel[j] = srcSel[i]; srcSel[i] = v; split(); }), h('small', '', s[0] === 'k' ? names(S.keys[+s[1]]) : 'زراير الدراع من الإعدادات'))), h('small', '', 'وصّلت دراع ومش ظاهر؟ دوس أي زرار فيه.'), btn('كمّل', () => pickRacer(srcSel.length, l => pickTrack('split', l, srcSel.map((s, i) => s[0] === 'k' ? { keys: [S.keys[+s[1]]], pad: null, padMap: S.pads[i] } : { keys: [], pad: +s[1], padMap: S.pads[i] })), { back: split }), 'hot go')));
 }
-addEventListener('gamepadconnected', () => { toast('الدراع اتوصل'); if (screen === 'split') split(); }); addEventListener('gamepaddisconnected', () => { toast('الدراع اتفصل'); if (race && !race.netRace) pause(); });
-const soloSrc = () => ({ keys: [S.keys[0], { ...S.keys[1], hop: 'none', turbo: 'none', item: 'none', back: 'none' }], pad: pads()[0]?.index ?? null, padMap: S.pads[0] });
+let padT = 0; addEventListener('gamepadconnected', () => { if (performance.now() - padT > 1500) toast('الدراع اتوصل'); padT = performance.now();   // two-port adapters announce themselves twice
+  if (screen === 'split') split(); }); addEventListener('gamepaddisconnected', () => { toast('الدراع اتفصل'); if (race && !race.netRace) pause(); });
+const soloSrc = () => ({ keys: [S.keys[0], { ...S.keys[1], hop: 'none', turbo: 'none', item: 'none', back: 'none' }], pad: 'any', padMap: S.pads[0] });
 
 // ---------------- offline races ----------------
 function launch(mode, track, looks, srcs) {
   setShow(null); lastTrack = track; document.getElementById('hud').hidden = false;      // clear the previous race before the new one draws its HUD
-  const n = looks.length, solo = mode === 'trial' || mode === 'practice', bots = solo ? 0 : mode === 'split' ? Math.min(opt.sbots ?? 2, 8 - n) : 7, used = new Set(looks.map(l => l.char)), free = CHARS.map((_, i) => i).filter(i => !used.has(i)), seats = [];
+  const n = looks.length, solo = mode === 'trial' || mode === 'practice', bots = solo ? 0 : mode === 'split' ? Math.min(opt.sbots ?? 2, 8 - n) : 7, used = new Set(looks.map(l => l.char)), free = CHARS.map((_, i) => i).filter(i => !used.has(i)).sort(() => Math.random() - 0.5), seats = [];
   for (let i = 0; i < bots; i++) { const c = free.length ? free.shift() : i % 8; seats.push({ char: c, kart: (c + track) % 4, paint: (c * 3 + 1) % PAINTS.length, hat: 0, name: CHARS[c].name, bot: true }); } looks.forEach((l, i) => seats.push({ ...l, name: n > 1 ? 'لاعب ' + (i + 1) : P.name || CHARS[l.char].name, me: i }));
   const grid = seats.map((s, kid) => ({ ...s, kid })), key = TRACKS[track].id + '-' + opt.cls, w = new World(TRACKS[track], grid, { seed: Date.now() & 0x7fffffff, laps: mode === 'practice' ? 999 : mode === 'trial' ? 3 : opt.laps, diff: opt.diff, cls: opt.cls, items: !solo });
   if (mode === 'trial') { const k = w.karts[0]; k.item = 'chili3'; k.itemN = 3; }
@@ -111,22 +113,36 @@ function pause() {
 }
 
 // ---------------- settings ----------------
-let tab = 'video', pl = 0, dev = 'keys';
+let tab = 'video', pl = 0, dev = null;
+/** Drawing of a controller whose buttons light up as they are pressed. */
+function padView() {
+  const at = [[250, 92], [272, 70], [228, 70], [250, 48], [70, 14], [250, 14], [70, -8], [250, -8], [140, 66], [180, 66], [112, 108], [208, 108], [70, 50], [70, 88], [51, 69], [89, 69]], d = h('div', 'padv');
+  d.innerHTML = `<svg viewBox="0 -22 320 176" aria-hidden="true"><path class="bd" d="M62 26h196c34 0 48 40 54 84 5 38-22 52-42 24l-22-30H72l-22 30c-20 28-47 14-42-24 6-44 20-84 54-84z"/>${at.map(([x, y], i) => i < 4 || i > 9 && i < 12 ? `<circle data-b="${i}" cx="${x}" cy="${y}" r="${i > 9 ? 17 : 11}"/>` : i < 8 ? `<rect data-b="${i}" x="${x - 26}" y="${y - 8}" width="52" height="15" rx="6"/>` : i < 10 ? `<rect data-b="${i}" x="${x - 12}" y="${y - 5}" width="24" height="10" rx="5"/>` : `<rect data-b="${i}" x="${x - 9}" y="${y - 9}" width="18" height="18" rx="4"/>`).join('')}<circle class="st" cx="112" cy="108" r="8"/>${at.slice(0, 8).map(([x, y], i) => `<text x="${x}" y="${y + (i < 4 ? 5 : 4)}">${PADN[i]}</text>`).join('')}</svg>`;
+  const out = h('p', '', ''), all = [...d.querySelectorAll('[data-b]')], st = d.querySelector('.st'); d.append(out);
+  const t = setInterval(() => { if (!d.isConnected) return clearInterval(t); const L = pads(); let hit = null; const on = new Set(); let x = 0, y = 0; for (const p of L) { const s = std(p); s.b.forEach((v, i) => { if (v) { on.add(i); hit = p; } }); if (s.x || s.y) { x = s.x; y = s.y; hit = p; } } for (const e of all) e.classList.toggle('on', on.has(+e.dataset.b)); st.setAttribute('cx', 112 + x * 8); st.setAttribute('cy', 108 - y * 8); const act = [...on].map(i => { const a = ACTIONS.find(([k]) => S.pads[pl][k] === i); return PADN[i] + (a ? ': ' + a[1] : ''); }).join('  ·  '); out.textContent = L.length ? act || (hit ? 'العصاية' : 'دوس أي زرار عشان تجربه') : 'مفيش دراع ظاهر. وصّله ودوس أي زرار فيه.'; }, 33); return d;
+}
+/** Teaches the game the button order of an unusual controller: ten prompts, one press each. */
+function teach(box, done) {
+  const names = PADN.slice(0, 10), got = []; let pad = null, armed = false; capturing = true; const p = h('p', 'teach'), draw = () => { p.textContent = `دوس ${names[got.length]}   (${got.length + 1} من ${names.length})`; }; box.replaceChildren(p, h('small', '', 'Esc للإلغاء')); draw();
+  const end = () => { clearInterval(t); removeEventListener('keydown', kd, true); capturing = false; done(); }, kd = e => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code === 'Escape') end(); }; addEventListener('keydown', kd, true);
+  const t = setInterval(() => { if (!box.isConnected) return end(); for (const q of pads()) { if (pad && q.id !== pad.id) continue; const i = q.buttons.findIndex(b => b.pressed); if (i >= 0) { if (armed && !got.includes(i)) { pad = q; got.push(i); armed = false; audio.play('move'); if (got.length === names.length) { const rest = q.buttons.map((_, k) => k).filter(k => !got.includes(k)); S.cal[q.id] = cal[q.id] = [...got, ...rest]; save(); toast('الدراع اتظبط'); return end(); } draw(); } return; } } armed = true; }, 25);
+}
 function settings(back = menu) {
   const re = () => settings(back), ch = (k, o) => choice(o, S[k], v => { S[k] = v; save(); apply(); }), yn = [[false, 'لأ'], [true, 'أيوه']], slide = k => { const e = Object.assign(h('input'), { type: 'range', min: 0, max: 1, step: 0.05, value: S[k] }); e.oninput = () => { S[k] = +e.value; audio.unlock(); apply(); save(); if (k === 'sfx') audio.play('move'); }; return e; }; let body;
   if (tab === 'video') body = [labelled('الجودة', ch('quality', [[0, 'خفيف'], [1, 'متوسط'], [2, 'عالي']])), labelled('الدقة', ch('scale', [[0.5, '50%'], [0.75, '75%'], [1, '100%']])), labelled('شكل زمان (بكسل)', ch('retro', yn)), labelled('حد الفريمات', ch('cap', [[30, '30'], [60, '60'], [0, 'من غير']])), app ? labelled('VSync (بيتطبق بعد إعادة التشغيل)', choice(yn, S.vsync, v => { S.vsync = v; save(); app.vsync(v); })) : null, labelled('ملء الشاشة', choice(yn, !!document.fullscreenElement, v => { v ? document.documentElement.requestFullscreen() : document.exitFullscreen(); })), labelled('اعرض الفريمات', ch('showFps', yn)), h('small', '', 'الجودة بتتطبق من السباق اللي بعده.')];
   if (tab === 'audio') body = [labelled('المؤثرات', slide('sfx')), labelled('المزيكا', slide('music'))];
+  dev ??= pads().length ? 'pads' : 'keys';
   if (tab === 'controls') { const map = dev === 'keys' ? S.keys[pl] : S.pads[pl], nm = dev === 'keys' ? keyName : padName;
-    body = [labelled('اللاعب', choice([0, 1, 2, 3].map(i => [i, String(i + 1)]), pl, v => { pl = v; re(); })), labelled('الجهاز', choice([['keys', 'كيبورد'], ['pads', 'دراع']], dev, v => { dev = v; re(); })), h('div', 'binds', ACTIONS.map(([a, l]) => { const b = h('button', 'bind', h('span', '', l), h('kbd', '', nm(map[a]))); b.onclick = () => capture(b, a); return b; })), h('small', '', dev === 'pads' ? `الدراعات الموصلة: ${pads().map(p => p.id.split('(')[0].trim()).join('، ') || 'مفيش. وصّل الدراع ودوس أي زرار'}. الستيك الشمال بيلف دايمًا، وL2/R2 فرامل وبنزين.` : 'دوس على أي زرار عشان تغيّره. Esc بيوقف اللعبة.'), btn('رجّع الأصلي', () => { if (dev === 'keys') S.keys[pl] = { ...DEF_KEYS[pl] }; else S.pads[pl] = { ...DEF_PAD }; save(); re(); }, 'sm')]; }
+    body = [labelled('اللاعب', choice([0, 1, 2, 3].map(i => [i, String(i + 1)]), pl, v => { pl = v; re(); })), labelled('الجهاز', choice([['keys', 'كيبورد'], ['pads', 'دراع']], dev, v => { dev = v; re(); })), dev === 'pads' ? padView() : null, h('div', 'binds', ACTIONS.map(([a, l]) => { const b = h('button', 'bind', h('span', '', l), h('kbd', '', nm(map[a]))); b.onclick = () => capture(b, a); return b; })), h('small', '', dev === 'pads' ? `الدراعات الموصلة: ${pads().map(p => p.id.split('(')[0].trim()).join('، ') || 'مفيش. وصّل الدراع ودوس أي زرار'}. أي كتف ينط ويدرفت، والكتف التاني تيربو. فوق + السلاح بيحدف قدام، وتحت + السلاح ورا.` : 'دوس على أي زرار عشان تغيّره. تيربو + السلاح بيحدف قدام. Esc بيوقف اللعبة.'), btn('رجّع الأصلي', () => { if (dev === 'keys') S.keys[pl] = { ...DEF_KEYS[pl] }; else S.pads[pl] = { ...DEF_PAD }; save(); re(); }, 'sm')]; if (dev === 'pads') { const box = h('div', 'row', btn('الزراير مش مظبوطة؟ علّمني الدراع', () => teach(box, re), 'sm'), pads().some(p => cal[p.id]) ? btn('انسى اللي اتعلمته', () => { for (const p of pads()) { delete cal[p.id]; delete S.cal[p.id]; } save(); re(); }, 'sm') : null); body.push(box); } }
   const capture = (b, a) => { b.lastChild.textContent = '…'; b.classList.add('wait'); capturing = true; let id; const end = () => { capturing = false; removeEventListener('keydown', kd, true); clearInterval(id); re(); }; const set = v => { const t = dev === 'keys' ? S.keys : S.pads, m = { ...t[pl] }, o = Object.keys(m).find(k => m[k] === v); if (o) m[o] = m[a]; m[a] = v; t[pl] = m; save(); end(); };
-    const kd = e => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code === 'Escape') return end(); if (dev === 'keys') set(e.code); }; addEventListener('keydown', kd, true); let armed = false; id = setInterval(() => { if (dev !== 'pads') return; const d = pads().map(p => p.buttons.findIndex(q => q.pressed)).find(i => i >= 0); if (d === undefined) armed = true; else if (armed) set(d); }, 30); };
+    const kd = e => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code === 'Escape') return end(); if (dev === 'keys') set(e.code); }; addEventListener('keydown', kd, true); let armed = false; id = setInterval(() => { if (dev !== 'pads') return; const d = pads().map(p => std(p).b.findIndex(v => v > 0)).find(i => i >= 0); if (d === undefined) armed = true; else if (armed) set(d); }, 30); };
   show('settings', back, head('الإعدادات'), choice([['video', 'الصورة'], ['audio', 'الصوت'], ['controls', 'التحكم']], tab, v => { tab = v; re(); }), h('section', 'panel', body));
 }
 let capturing = false;
 
 // ---------------- online ----------------
 const net = new Net(); let me = null, room = null, pid = 0, seat = null, pass = '', friendsL = [], chat = [], wantBoards = null;
-const ERR = { no_room: 'مفيش روم بالرقم ده', bad_pass: 'الباسورد غلط', full: 'الروم كامل', racing: 'السباق شغال، استنى يخلص', not_ready: 'لسه فيه حد مش جاهز', bad_name: 'الاسم من 3 لـ14 حرف أو رقم أو _', weak_pass: 'الباسورد أقل حاجة 8 حروف', name_taken: 'الاسم ده محجوز', bad_login: 'الاسم أو الباسورد غلط', slow_down: 'محاولات كتير، استنى دقيقة', no_player: 'مفيش لاعب بالرقم ده', full_server: 'السيرفر زحمة، جرب بعد شوية' };
+const ERR = { no_room: 'مفيش روم بالرقم ده', bad_pass: 'الباسورد غلط', full: 'الروم كامل', racing: 'السباق شغال، استنى يخلص', not_ready: 'لسه فيه حد مش جاهز', bad_name: 'الاسم من 3 لـ14 حرف أو رقم أو _', weak_pass: 'الباسورد أقل حاجة 8 حروف', name_taken: 'الاسم ده محجوز', bad_login: 'الاسم أو الباسورد غلط', slow_down: 'محاولات كتير، استنى دقيقة', old_game: 'نسخة اللعبة عندك مختلفة عن السيرفر. حدّث اللعبة أو اعمل ريفرش للصفحة', no_player: 'مفيش لاعب بالرقم ده', full_server: 'السيرفر زحمة، جرب بعد شوية' };
 const srv = () => S.server || SERVER || location.origin, wsUrl = () => srv().replace(/\/+$/, '').replace(/^http/, 'ws') + '/ws', token = () => localStorage.getItem('zk.token.' + srv()), look = () => P.looks[0], isLocal = () => /localhost|127\.0\.0\.1/.test(srv());
 async function ensure() { if (net.up) return true; try { await net.connect(wsUrl()); if (token()) net.send({ t: 'resume', token: token() }); return true; } catch { return false; } }
 async function online() {
@@ -160,7 +176,7 @@ net.on('auth', m => { me = m.user; if (m.token) { localStorage.setItem('zk.token
   .on('friends', m => { friendsL = m.list; me = m.me; if (screen === 'lobby') lobby(); else if (screen === 'online' && !['INPUT'].includes(document.activeElement?.tagName)) online_(); else if (screen === 'online') online_(true); })
   .on('invite', m => toast(`${m.from} بيعزمك على روم ${m.id}`, ['ادخل', async () => { if (race && !race.netRace) menu(); if (!room) net.send({ t: 'join', id: m.id, name: P.name, ...look() }); }]))
   .on('chat', m => { chat.push(m); chat.length > 60 && chat.shift(); if (screen === 'lobby') lobby(); else if (race) toast(`${m.name}: ${m.s}`); }).on('left', m => { if (race || inLobby()) toast(m.quit ? `${m.name} خرج` : `${m.name} الاتصال قطع عنده`); }).on('back', m => toast(`${m.name} رجع`))
-  .on('start', m => { audio.unlock(); setShow(null); const nr = new NetRace(net, m, pid); document.getElementById('hud').hidden = false; go(new Race(stage, { world: nr.world, net: nr, netRace: true, mode: 'online', views: [{ kid: (nr.me || nr.world.karts[0]).kid, src: soloSrc() }] })); if (nr.live) race.live(); setTimeout(() => net.send({ t: 'loaded' }), 100); })
+  .on('start', m => { if (net.ver !== RULES) { net.send({ t: 'leave' }); room = seat = null; toast(ERR.old_game); online(); return; } audio.unlock(); setShow(null); const nr = new NetRace(net, m, pid); document.getElementById('hud').hidden = false; go(new Race(stage, { world: nr.world, net: nr, netRace: true, mode: 'online', views: [{ kid: (nr.me || nr.world.karts[0]).kid, src: soloSrc() }] })); if (nr.live) race.live(); setTimeout(() => net.send({ t: 'loaded' }), 100); })
   .on('go', () => { if (race?.netRace) { race.net.live = true; race.live(); } }).on('st', m => { race?.netRace && race.net.state(m); }).on('ev', m => { race?.netRace && race.net.world.applyEvent(m.ev); })
   .on('results', m => { if (!race?.netRace) return; const place = m.list.findIndex(e => e.pid === pid) + 1, c = reward(place || 8); race = null; document.getElementById('hud').hidden = true; audio.setEngines(0); audio.music('menu'); const f = () => { document.getElementById('hud').hidden = false; lobby(); }; show('results', f, h('section', 'panel', h('h1', '', place === 1 ? 'المركز الأول!' : `المركز ${place}`), table(m.list.map(e => ({ ...e, me: e.pid === pid })), e => [e.time ? fmt(e.time) : 'ماكملش', `+${e.time ? e.pts : 0}`]), h('p', 'coins coin', `+${c}`), btn('ارجع للروم', f, 'hot'))); })
   .on('boards', m => wantBoards?.(m)).on('down', dropped);
@@ -186,7 +202,7 @@ addEventListener('keydown', e => {
   audio.unlock(); if (capturing) return; const inp = e.target.tagName === 'INPUT'; if (e.code === 'Escape') { if (race && ui.hidden) return pause(); if (!ui.hidden && backTo) { audio.play('back'); backTo(); } return; } if (ui.hidden) return;
   const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code]; if (d && !(inp && d[0])) { e.preventDefault(); nav(...d); }
 }); addEventListener('pointerdown', audio.unlock);
-const held = {}; setInterval(() => { for (const p of pads()) { const [x, y] = stick(p), b = i => p.buttons[i]?.pressed, st = { l: x < -0.6 || b(14), r: x > 0.6 || b(15), u: y > 0.5 || b(12), d: y < -0.5 || b(13), a: b(0), b: b(1), s: b(9) }; const o = held[p.index] || {}; for (const k in st) { const t = performance.now(); if (st[k] && (!o[k] || ('lrud'.includes(k) && t > o[k]))) { o[k] = t + (o[k] ? 130 : 380); if (capturing) continue; if (ui.hidden) { if (k === 's') pause(); } else if (k === 'a') { const e = document.activeElement; if (ui.contains(e)) e.click(); else nav(0, 1); } else if (k === 'b' || (k === 's' && screen === 'pause')) backTo?.(); else if (k !== 's') nav({ l: -1, r: 1 }[k] || 0, { u: -1, d: 1 }[k] || 0); } else if (!st[k]) o[k] = 0; } held[p.index] = o; } }, 16);
+const held = {}; setInterval(() => { for (const p of pads()) { const q = std(p), { x, y } = q, b = i => q.b[i] > 0, ps = isPS(p), st = { l: x < -0.6 || b(14), r: x > 0.6 || b(15), u: y > 0.5 || b(12), d: y < -0.5 || b(13), a: b(0) || (ps && b(1)), b: ps ? b(3) || b(2) : b(1), s: b(9) }; const o = held[p.index] || {}; for (const k in st) { const t = performance.now(); if (st[k] && (!o[k] || ('lrud'.includes(k) && t > o[k]))) { o[k] = t + (o[k] ? 130 : 380); if (capturing) continue; if (ui.hidden) { if (k === 's') pause(); } else if (k === 'a') { const e = document.activeElement; if (ui.contains(e)) e.click(); else nav(0, 1); } else if (k === 'b' || (k === 's' && screen === 'pause')) backTo?.(); else if (k !== 's') nav({ l: -1, r: 1 }[k] || 0, { u: -1, d: 1 }[k] || 0); } else if (!st[k]) o[k] = 0; } held[p.index] = o; } }, 16);
 document.addEventListener('visibilitychange', () => { if (document.hidden && race && !race.netRace) pause(); });
 
 apply(); if (app) app.vsync(S.vsync); document.fonts.load('34px Lalezar', 'زوبعة').catch(() => {}).finally(() => { document.getElementById('boot').remove(); if (location.hash.includes('room=')) online(); else menu(); });

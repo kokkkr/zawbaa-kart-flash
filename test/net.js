@@ -18,6 +18,7 @@ try {
   ok(await get('/js/world.js') === 200, 'serves game files');
   ok(await get('/..%2fserver%2fserver.js') === 404 && await get('/..%5cpackage.json') === 404, 'files outside public are blocked');
   const a = await cli(Laggy), b = await cli(Laggy), c = await cli();
+  const old = await cli(); old.send({ t: 'ver', v: 1 }); old.send({ t: 'quick' }); ok(!!(await old.has('err', e => e.c === 'old_game')), 'a game with other rules is told to update'); old.close();
   a.send({ t: 'register', name: 'Ali_1', pass: 'short' }); ok(!!(await a.has('err', e => e.c === 'weak_pass')), 'short password refused');
   a.send({ t: 'register', name: 'Ali_1', pass: 'test-pass-a1' }); const au = await a.has('auth'); ok(/^ZK-/.test(au?.user.id), 'registered ' + au?.user.id);
   b.send({ t: 'register', name: 'ALI_1', pass: 'test-pass-b1' }); ok(!!(await b.has('err', e => e.c === 'name_taken')), 'duplicate name refused');

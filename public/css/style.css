@@ -89,3 +89,8 @@ input{font:16px Cairo,Tahoma;color:var(--cream);background:var(--ink);border:2px
 .item.land img{animation:land .38s cubic-bezier(.3,1.7,.5,1)}@keyframes land{from{transform:scale(1.7) rotate(-14deg)}}.item.roll img{animation:rollin .08s linear}@keyframes rollin{from{transform:translateY(-45%);opacity:.4}}
 .dates img{width:calc(40px*var(--u));height:calc(40px*var(--u));vertical-align:middle;margin-right:4px}.stand{top:66px}
 @media(prefers-reduced-motion:reduce){.item img{animation:none!important}}
+
+/* ---- controller test ---- */
+.padv{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.padv svg{width:min(330px,100%);height:auto}.padv .bd{fill:#33235c;stroke:var(--line);stroke-width:3}.padv [data-b]{fill:#1b1030;stroke:#8f7fc4;stroke-width:2}.padv [data-b].on{fill:#ffc93c;stroke:#fff}.padv .st{fill:#cdbff5}.padv text{fill:#efe6ff;font:700 11px Cairo;text-anchor:middle;pointer-events:none}.padv p{flex:1 1 200px;margin:0;font-weight:700}.teach{font-size:24px;font-weight:700;margin:0;color:#ffd45a}
+.nomap .map{display:none}.nomap .spd{font-size:calc(74px*var(--u))}
+.chars{grid-template-columns:repeat(5,1fr)}

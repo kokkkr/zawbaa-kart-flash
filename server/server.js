@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Accounts } from './accounts.js';
 import { Rooms, send, str } from './rooms.js';
+import { RULES } from '../public/js/world.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), PORT = +process.env.PORT || 8090, ROOT = path.join(HERE, '..', 'public');
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
@@ -39,12 +40,14 @@ const me = u => ({ id: u.id, name: u.name, stats: u.stats });
 const signIn = (ws, r) => { if (r.err) return send(ws, { t: 'err', c: r.err }); ws.user = r.user; send(ws, { t: 'auth', user: me(r.user), token: r.token }); };
 const friends = u => u.friends.map(id => accounts.db.users[id]).filter(Boolean).map(f => { const mutual = f.friends.includes(u.id); return { id: f.id, name: f.name, mutual, on: mutual && online(f.id).length > 0 }; });
 
+const current = ws => ws.ver === RULES || (send(ws, { t: 'err', c: 'old_game' }), false);
 const open = {
   async register(ws, m) { if (ws.room || limited('r' + ws.ip, 8)) return send(ws, { t: 'err', c: 'slow_down' }); signIn(ws, await accounts.register(m.name, m.pass)); },
   async login(ws, m) { if (ws.room || limited('l' + ws.ip, 15) | limited('n' + str(m.name, 14).toLowerCase(), 8)) return send(ws, { t: 'err', c: 'slow_down' }); signIn(ws, await accounts.login(m.name, m.pass)); },
   resume(ws, m) { const u = accounts.resume(m.token); if (u) { ws.user = u; send(ws, { t: 'auth', user: me(u) }); } else send(ws, { t: 'noauth' }); },
   logout(ws, m) { accounts.logout(m.token); ws.user = null; send(ws, { t: 'noauth' }); },
-  create(ws, m) { rooms.create(ws, m); }, join(ws, m) { rooms.join(ws, m); }, quick(ws, m) { rooms.quick(ws, m); },
+  ver(ws, m) { ws.ver = m.v; send(ws, { t: 'ver', v: RULES }); },
+  create(ws, m) { if (current(ws)) rooms.create(ws, m); }, join(ws, m) { if (current(ws)) rooms.join(ws, m); }, quick(ws, m) { if (current(ws)) rooms.quick(ws, m); },
   boards(ws, m) { send(ws, { t: 'boards', key: str(m.key, 20), best: accounts.board(str(m.key, 20)), top: accounts.top() }); },
   ping(ws, m) { send(ws, { t: 'pong', n: +m.n || 0 }); },
   friends(ws) { if (ws.user) send(ws, { t: 'friends', list: friends(ws.user), me: me(ws.user) }); },
