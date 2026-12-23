@@ -54,6 +54,8 @@ const SONGS = {
   menu:   { bpm: 104, root: 57, scale: [0, 1, 4, 5, 7, 8, 11], seed: 21, lead: 'square', beat: 'D..T..D.D..T.T..' }, oasis: { bpm: 126, root: 57, scale: [0, 1, 4, 5, 7, 8, 10], seed: 4, lead: 'square', beat: 'D.T.D.T.D.TTD.T.' },
   souq:   { bpm: 118, root: 55, scale: [0, 1, 4, 5, 7, 8, 11], seed: 12, lead: 'sawtooth', beat: 'DT.TD.T.DT.TD.TT' }, harbor: { bpm: 134, root: 60, scale: [0, 2, 4, 5, 7, 9, 11], seed: 8, lead: 'square', beat: 'D..TD.T.D..TD.TT' },
   snow:   { bpm: 128, root: 62, scale: [0, 2, 3, 5, 7, 8, 10], seed: 31, lead: 'triangle', beat: 'D.T.D.T.D.T.DTT.' }, sweets: { bpm: 142, root: 60, scale: [0, 2, 4, 6, 7, 9, 11], seed: 17, lead: 'square', beat: 'D.TTD.T.D.TTD.TT' },
+  jungle: { bpm: 122, root: 57, scale: [0, 2, 3, 5, 7, 9, 10], seed: 44, lead: 'triangle', beat: 'D.TDT.D.TDT.D.TT' }, reef: { bpm: 112, root: 62, scale: [0, 2, 4, 6, 7, 9, 11], seed: 27, lead: 'triangle', beat: 'D..T.TD.D..T.T.T' },
+  volcano: { bpm: 138, root: 52, scale: [0, 1, 4, 5, 7, 8, 10], seed: 53, lead: 'sawtooth', beat: 'DDT.D.TDDDT.DTTT' },
 };
 export function music(name) {
   if (!name) { song = null; return; } const s = SONGS[name]; if (!s || song?.name === name) return; const r = rng(s.seed * 97), phrase = () => { let n = 3 + Math.floor(r() * 4); return Array.from({ length: 16 }, (_, i) => { if (i % 2 && r() < 0.62) return null; if (r() < 0.14) return null; n = Math.max(0, Math.min(11, n + Math.floor(r() * 5) - 2)); return n; }); };

@@ -12,6 +12,9 @@ export const CHARS = [
   { id: 'sakhr',  name: 'هرقل', desc: 'جاموس محدش يقدر يزقه',            color: 0x5a5270, accent: 0xc22a2f, speed: 0.8,  accel: -2,   turn: -0.04 },
   { id: 'lamba',  name: 'تيتة', desc: 'سواقة من زمان قوي',   color: 0xd22f55, accent: 0xffd23f, speed: 0.1,  accel: 0.5,  turn: 0.02 },
   { id: 'bunduq', name: 'بندق', desc: 'باندكوت نطاط ومناخيره سابقاه', color: 0xb99a74, accent: 0x12a594, speed: 0.1, accel: 1.2, turn: 0.03 },
+  { id: 'lafloof', name: 'لفلوف', desc: 'مومياء صحيت مخصوص للسباق', color: 0x1f56b8, accent: 0xffc93c, speed: 0.6, accel: -1.5, turn: -0.02 },
+  { id: 'fanka',  name: 'فنكة', desc: 'فنك ودانها أكبر من العربية', color: 0xf0c890, accent: 0xff5fa2, speed: -0.5, accel: 2.4, turn: 0.1 },
+  { id: 'zambalk', name: 'زمبلك', desc: 'روبوت صفيح بيتملى بالمفتاح', color: 0x4aa3df, accent: 0xffb347, speed: 0.4, accel: -0.5, turn: 0 },
 ];
 export const KARTS = [
   { id: 'aseel', name: 'الأصيل', desc: 'متوازن في كل حاجة', speed: 0, accel: 0, turn: 0, cost: 0 },
@@ -412,7 +415,7 @@ export class World {
   }
 }
 /** Raise this whenever racers, items or driving rules change: a game and a server with different rules cannot race together. */
-export const RULES = 4;
+export const RULES = 5;
 
 // ---- cups: 3 points for the winner, 2 for the runner-up, 1 for everyone else ----
 export const cupPts = place => [3, 2][place - 1] || 1;

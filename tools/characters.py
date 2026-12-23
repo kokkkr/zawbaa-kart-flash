@@ -209,6 +209,57 @@ def bunduq():  # barred bandicoot: long whiskered snout, tall ears with a nick, 
     for q in (((0, .74, -.45), (.12, .7, -.68), (.1, .56, -.9)), ((0, .74, -.45), (-.1, .66, -.62), (-.16, .46, -.76))): m.tube(0x12a594, [list(p) for p in q], .055, .075, 7)
     return m, dict(suit=0x6b7f2a, trim=0xffe14d, glove=f, scarf=0x12a594, hat=(.98, -.05, .85))
 
+def lafloof():   # mummy: wrapped head, one glowing eye bigger than the other, striped royal headcloth
+    w, d, b, g = 0xeee1c4, 0xb59c72, 0x1f56b8, 0xffc93c; k = Skin(2700); k.e(w, (0, .5, .04), (.37, .43, .37)).e(w, (0, .2, .16), (.27, .15, .24), k=.1).e(w, (0, .42, .4), (.09, .1, .09), k=.05)
+    for s in (-1, 1): k.e(w, (s * .21, .32, .27), (.16, .13, .14), k=.08)
+    for y, a, z in ((.86, 14, 0), (.75, -9, 0), (.35, 12, 4), (.24, -13, 0), (.14, 7, 0), (.45, -16, -3)): k.dab(d, (0, y, .05), (.7, .016, .7), (z, 0, a), .5)
+    k.cut(0x24172e, (0, .585, .4), (.3, .125, .17), (0, 0, -4), .025).cut(0x3a1626, (.02, .2, .42), (.17, .055, .16), (0, 0, 7)).smile(0x3a1626, .17, .21, .41, .06, .05); m = Model().skin(k)
+    for s, r in ((-1, .125), (1, .155)): m.ball(0x43f0c0, (s * .15, .59, .315), (r, r * 1.05, .1), U=12, W=8).ball(0xe9fff2, (s * .15, .59, .375), (r * .62, r * .66, .06), U=10, W=6).ball(INK, (s * .14, .58, .428), (.045, .055, .02), U=8, W=4)
+    teeth(m, (-.05, .075), .235, .5, .038, .045)
+    for y, t in ((.84, .07), (.755, -.05), (.44, .05), (.36, -.06)):   # overlapping turns of linen
+        q = .372 * math.sqrt(1 - ((y - .5) / .43) ** 2)
+        for a0, a1 in (((-1.5, 1.5),) if y > .7 else ((-1.6, -.62), (.62, 1.6))): m.tube(0xd8c69e, [[q * math.sin(a), y + t * a, .04 + q * math.cos(a)] for a in np.linspace(a0, a1, 7)], .02, seg=14, U=5)
+    # pleated headcloth: every pleat is its own band, so the stripes stay perfectly crisp
+    L = 13; top, bot = 1.1, .02
+    for j in range(L):
+        V, N, T = [], [], []; A = 22
+        for u in range(4):
+            y = top + (bot - top) * (j + u / 3) / L; up = max(0, (y - .6) / .5); fl = max(0, .6 - y); rx = .485 * math.sqrt(max(0, 1 - up * up)) + fl * .3 - max(0, fl - .36) * .7; rz = .45 * math.sqrt(max(0, 1 - up * up)) + fl * .06; o = min(1, max(0, (.95 - y) / .16)); o = o * o * (3 - 2 * o) * (.98 - fl * .25); bump = 1 + .035 * math.sin(math.pi * u / 3)
+            for i in range(A + 1): a = o + (2 * math.pi - 2 * o) * i / A; V.append([rx * bump * math.sin(a), y, -.05 + rz * bump * math.cos(a)]); n = np.array([math.sin(a), up * 1.2 + .5 * math.cos(math.pi * u / 3), math.cos(a)]); N.append(n / np.linalg.norm(n))
+        for u in range(3):
+            for i in range(A): p = u * (A + 1) + i; T += [[p, p + 1, p + A + 1], [p + 1, p + A + 2, p + A + 1]]
+        m.put(V, N, np.tile(rgb(g if j % 2 else b), (len(V), 1)), T)
+    for s in (-1, 1):
+        for i in range(5): m.ball(g if i % 2 else b, (s * (.37 - i * .012), .1 - i * .062, .24 + i * .03), (.115 - i * .008, .042, .07), n=.7, U=12, W=6)
+    m.tube(g, [[-.4, .74, .2], [-.27, .87, .33], [0, .92, .385], [.27, .87, .33], [.4, .74, .2]], .05, seg=18); m.tube(g, [[0, .9, .38], [0, 1.03, .5], [0, 1.15, .43], [0, 1.21, .5]], .045, .03, 9, 6); m.ball(0xe23b3b, (0, 1.215, .53), (.05, .045, .06), U=7, W=5)
+    for q, z in (((.1, .16, .36), .0), ((-.22, .1, .3), .1)): m.tube(w, [[q[0], q[1], q[2]], [q[0] * 1.6, q[1] - .1, q[2] + .1], [q[0] * 2.2 + z, q[1] - .24, q[2] + .04]], .035, .02, 7, 5)
+    m.tube(w, [[.1, .3, -.42], [.02, .22, -.66], [.16, .3, -.88], [.05, .2, -1.08]], .055, .03, 10, 5); return m, dict(suit=w, trim=g, glove=0xeee1c4, hat=(1.08, -.1, 1.02))
+def fanka():   # fennec: ears bigger than the rest of the head, tiny snout, headphones
+    f, l, d = 0xf0c17e, 0xfff0d6, 0xa8683a; k = Skin(3000); k.e(f, (0, .5, -.02), (.4, .37, .37)).e(l, (0, .36, .2), (.3, .2, .24), k=.1).c(l, (0, .38, .3), (0, .33, .56), .13, .065, .08).e(l, (0, .17, .18), (.2, .1, .18), k=.08)
+    for s in (-1, 1):
+        k.e(l, (s * .28, .34, .12), (.19, .16, .18), (0, 0, s * 14), .08).c(l, (s * .38, .32, .06), (s * .58, .24, -.02), .09, .015, .06).e(f, (s * .18, .74, .24), (.16, .06, .1), (0, 0, s * 14), .05)
+        k.e(f, (s * .43, 1.08, -.1), (.215, .5, .075), (-8, s * 14, s * -31), .07).dab(0xffb0a8, (s * .435, 1.07, -.02), (.135, .38, .07), (-8, s * 14, s * -31), .4).dab(d, (s * .67, 1.48, -.1), (.13, .14, .14), (0, 0, s * -31), .6).dab(0xff9a8a, (s * .28, .36, .3), (.1, .07, .1), soft=.9)
+    k.dab(0xffdca6, (0, .82, .22), (.07, .17, .14), soft=.6).cut(0x641a26, (0, .21, .36), (.12, .045, .16), (-8, 0, 0)).smile(0x641a26, .13, .21, .37, .05, .06); m = Model().skin(k)
+    m.ball(INK, (0, .375, .625), (.062, .048, .045), U=9, W=6); m.ball(WHITE, (-.018, .395, .66), (.016, .011, .01), U=6, W=3); eyes(m, .175, .575, .235, .15, 0x7b3fd1, (0, -.01), tall=1.22); brows(m, d, .19, .83, .33, .09, .15, .03); teeth(m, (-.028, .028), .238, .44, .026, .03, .3)
+    for s in (-1, 1):
+        for i in range(3): m.tube(INK, [[s * (.26 + .03 * i), .68 - .03 * i, .32 - .02 * i], [s * (.35 + .045 * i), .76 - .05 * i, .34 - .03 * i]], .016, .004, 4, 5)
+        m.ball(0x2b2140, (s * .4, .52, .0), (.09, .19, .19), n=.8, U=14, W=8); m.ball(0xff5fa2, (s * .47, .52, .0), (.045, .14, .14), n=.8, U=14, W=8); m.ball(WHITE, (s * .5, .52, .0), (.03, .06, .06), U=9, W=5)
+    m.tube(0xff5fa2, [[-.43, .62, .0], [-.33, .88, .02], [0, 1.0, .03], [.33, .88, .02], [.43, .62, .0]], .05, seg=20); m.tube(0x2b2140, [[.4, .4, .1], [.36, .22, .36], [.2, .17, .5]], .018, seg=8); m.ball(0x2b2140, (.18, .17, .515), .038, U=8, W=5); return m, dict(suit=0x7b3fd1, trim=0xff5fa2, glove=l, scarf=0x2ed8c3, hat=(1.0, -.02, .72))
+def zambalk():   # wind-up tin robot: riveted box head, odd lamps for eyes, key on top
+    c, p, g, st = 0x4aa3df, 0xfff1d6, 0xe0a030, 0xaeb8c8; m = Model()
+    m.ball(c, (0, .54, -.03), (.45, .4, .39), n=.42, U=24, W=14); m.ball(p, (0, .5, .325), (.36, .3, .06), n=.4, U=20, W=10); m.ball(0x3a78b0, (0, .1, -.02), (.29, .07, .27), n=.6, U=16, W=6); m.ball(st, (0, .04, 0), (.2, .08, .2), n=.7, U=14, W=6)
+    for i in range(3): m.tube(st, [[.21 * math.cos(a), -.02 + i * .035, .21 * math.sin(a)] for a in np.linspace(0, 6.283, 9)[:-1]], .018, seg=16, U=4, closed=True)
+    for s, r, y in ((-1, .155, .6), (1, .12, .615)):
+        m.ball(g, (s * .165, y, .37), (r, r, .05), n=.85, U=18, W=8); m.ball(0x1d2b3f, (s * .165, y, .4), (r * .82, r * .82, .045), U=16, W=8); m.ball(0x7dfcff, (s * .165, y, .43), (r * .58, r * .58, .035), U=14, W=8); m.ball(INK, (s * .155, y - .005, .455), (r * .27, r * .33, .02), U=9, W=5); m.ball(WHITE, (s * .165 + .035, y + .04, .465), (.022, .022, .012), U=6, W=3)
+        m.ball(st, (s * .47, .55, -.03), (.06, .13, .13), n=.7, U=14, W=8); m.ball(0xff5a3c, (s * .54, .55, -.03), (.05, .075, .075), n=.8, U=10, W=6); m.ball(0xff9a8a, (s * .28, .4, .38), (.055, .035, .02), U=8, W=4)
+        for x, yy in ((.31, .75), (.31, .27)): m.ball(g, (s * x, yy, .385), .024, U=7, W=5)
+    brows(m, 0x2a5f8f, .17, .8, .4, .1, .3, .032, .02); m.ball(0x1d2b3f, (0, .335, .38), (.2, .062, .03), n=.5, U=16, W=8)
+    for i in range(6): m.ball(p, ((i - 2.5) * .062, .335, .405), (.022, .046, .018), n=.5, U=8, W=5)
+    m.tube(st, [[-.2, .9, -.02], [-.24, 1.08, -.04], [-.2, 1.2, -.02]], .02, seg=6); m.ball(0xff4a3c, (-.2, 1.25, -.02), .068, U=11, W=8); m.ball(WHITE, (-.225, 1.275, .03), .018, U=6, W=3)
+    m.ball(g, (.12, .95, -.06), (.075, .05, .075), n=.7, U=12, W=6); m.tube(g, [[.12, .95, -.06], [.12, 1.12, -.06]], .032, seg=3)
+    for s in (-1, 1): m.tube(g, [[.12 + s * (.115 + .1 * math.cos(a)), 1.2 + .1 * math.sin(a), -.06] for a in np.linspace(0, 6.283, 9)[:-1]], .036, seg=16, U=6, closed=True)
+    return m, dict(suit=0xe4682e, trim=p, glove=st, hat=(1.0, -.05, 1.02))
+
 def body(o):
     S, T, G, B = o['suit'], o['trim'], o['glove'], o.get('big', 1); t = Skin(800, .03); t.e(S, (0, .1, 0), (.31 * B, .27, .27)).e(S, (0, .3, -.01), (.3 * B, .17, .21), k=.08).dab(T, (0, .2, .26), (.07 * B, .5, .2), soft=.12).dab(INK, (0, -.03, 0), (.6, .045, .6), soft=.2)
     for s in (-1, 1): t.e(T, (s * .27 * B, .36, 0), (.13, .08, .13), k=.03)
@@ -226,6 +277,6 @@ def body(o):
 
 if __name__ == '__main__':
     out = {}
-    for f in (shoky, barrad, goora, eshta, tamnya, booma, sakhr, lamba, bunduq):
+    for f in (shoky, barrad, goora, eshta, tamnya, booma, sakhr, lamba, bunduq, lafloof, fanka, zambalk):
         h, o = f(); t, a, c = body(o); r = out[f.__name__] = dict(head=h.out(), torso=t.out(), arms=a.out(), cheer=c.out(), trim=o['trim'], hat=o['hat']); print('MODEL', f.__name__, r['head']['t'], r['torso']['t'], r['arms']['t'])
     open(os.path.join(ROOT, 'public', 'js', 'racers.js'), 'w').write('// Generated by tools/characters.py\nexport default ' + json.dumps(out, separators=(',', ':')) + ';\n'); print('DONE')

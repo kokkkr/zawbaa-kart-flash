@@ -13,7 +13,7 @@ for (const def of TRACKS) {
   console.log(def.id, 'len', p.len.toFixed(0), 'minR', (1 / maxC).toFixed(1), 'gap', worst.toFixed(0), 'slope', slope.toFixed(2), 'rampCurv', p.ramps.map(r => Math.max(...Array.from({ length: 18 }, (_, k) => Math.abs(p.curv[(r.i0 + k) % p.n]))).toFixed(3)).join());
   if (clash) fail('road overlaps itself ' + clash); if (1 / maxC < p.def.points[0][3] + 4) fail('corner too tight');
   for (const diff of [0, 2]) {
-    const w = new World(def, CHARS.map((c, i) => ({ kid: i, char: i, name: c.name, bot: true })), { diff, seed: 7 + diff });
+    const w = new World(def, CHARS.slice(0, 8).map((c, i) => ({ kid: i, char: i, name: c.name, bot: true })), { diff, seed: 7 + diff });
     const cnt = {}; let slow = 0, steps = 0;
     while (w.time < 300 && w.karts.some(k => !k.finish)) { w.step(); steps++; for (const e of w.events) cnt[e.t] = (cnt[e.t] || 0) + 1; w.events.length = 0; for (const k of w.karts) { if (!Number.isFinite(k.x + k.y + k.z + k.v)) { fail('NaN'); process.exit(1); } if (w.time > 5 && !k.finish && k.v < 4 && k.spin <= 0) slow++; } }
     const f = w.karts.filter(k => k.finish).map(k => k.finish).sort((a, b) => a - b);
