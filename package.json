@@ -8,7 +8,8 @@
     "app": "electron .",
     "test": "node test/sim.js && node test/items.js && node test/net.js",
     "shots": "electron test/shots.cjs",
-    "build": "node build.js"
+    "build": "node build.js",
+    "build:flash": "electron tools/flash.cjs dist/flash-src && node build.js flash"
   },
   "engines": {
     "node": ">=18"
