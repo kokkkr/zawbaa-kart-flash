@@ -1,6 +1,7 @@
 // Every model is built from a handful of low-poly primitives at load time, so there are no asset files.
 import * as T from 'three';
 import { CHARS } from './world.js';
+import { LITE } from './edition.js';
 import RACERS from './racers.js';
 import SHAPES from './items.js';
 
@@ -9,6 +10,7 @@ export const HATS = ['من غير', 'طربوش', 'مروحة', 'تاج', 'قم�
 
 const C = new T.Color(), M = new T.Matrix4(), N3 = new T.Matrix3(), Q = new T.Quaternion(), EU = new T.Euler();
 const V = a => new T.Vector3(...a);
+const few = LITE ? (n, k = 0.65) => n <= 6 ? n : Math.max(5, Math.round(n * k)) : n => n;   // fewer corners on round shapes in the Flash edition
 /** Box with soft edges; plain boxes read as unfinished on characters and karts. */
 function softBox(w, h, d, r) {
   r = Math.min(r, w / 2, h / 2, d / 2); const g = new T.BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, n = g.attributes.normal, H = [w / 2, h / 2, d / 2], o = new T.Vector3();
@@ -27,18 +29,18 @@ export class Builder {
     }
     return this;
   }
-  box(c, w, h, d, p, r, e = 0.07) { return this.add(this.soft && Math.min(w, h, d) > 0.09 ? softBox(w, h, d, e) : new T.BoxGeometry(w, h, d), c, p, r); }
-  ball(c, r, p, s, w = this.soft ? 9 : 7, h = this.soft ? 6 : 5, rot = [0, 0, 0]) { return this.add(new T.SphereGeometry(r, w, h), c, p, rot, s); }
-  cap(c, r, p, rot, s, a = Math.PI / 2) { return this.add(new T.SphereGeometry(r, 10, 4, 0, Math.PI * 2, 0, a), c, p, rot, s); }
-  cyl(c, a, b, h, p, r, n = this.soft ? 9 : 7) { return this.add(new T.CylinderGeometry(a, b, h, n), c, p, r); }
-  cone(c, a, h, p, r, n = 7) { return this.add(new T.ConeGeometry(a, h, n), c, p, r); }
-  torus(c, r, t, p, rot, arc = Math.PI * 2) { return this.add(new T.TorusGeometry(r, t, 4, 12, arc), c, p, rot); }
+  box(c, w, h, d, p, r, e = 0.07) { return this.add(!LITE && this.soft && Math.min(w, h, d) > 0.09 ? softBox(w, h, d, e) : new T.BoxGeometry(w, h, d), c, p, r); }
+  ball(c, r, p, s, w = this.soft ? 9 : 7, h = this.soft ? 6 : 5, rot = [0, 0, 0]) { return this.add(new T.SphereGeometry(r, few(w), LITE ? Math.min(h, h > 6 ? 5 : 4) : h), c, p, rot, s); }
+  cap(c, r, p, rot, s, a = Math.PI / 2) { return this.add(new T.SphereGeometry(r, few(10), LITE ? 3 : 4, 0, Math.PI * 2, 0, a), c, p, rot, s); }
+  cyl(c, a, b, h, p, r, n = this.soft ? 9 : 7) { return this.add(new T.CylinderGeometry(a, b, h, few(n)), c, p, r); }
+  cone(c, a, h, p, r, n = 7) { return this.add(new T.ConeGeometry(a, h, few(n)), c, p, r); }
+  torus(c, r, t, p, rot, arc = Math.PI * 2) { return this.add(new T.TorusGeometry(r, t, LITE ? 3 : 4, LITE ? 8 : 12, arc), c, p, rot); }
   rock(c, r, p, s) { return this.add(new T.DodecahedronGeometry(r, 0), c, p, [0.3, 0.5, 0], s); }
-  lathe(c, pts, p, rot, s, n = 11) { return this.add(new T.LatheGeometry(pts.map(q => new T.Vector2(...q)), n), c, p, rot, s); }
-  tube(c, pts, r, seg = 10, p) { const g = new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(V)), Math.max(2, Math.round(seg * 0.6)), r, 5); this.add(g, c, p); return this.ball(c, r * 0.99, (p || [0, 0, 0]).map((v, i) => v + pts[0][i]), 1, 6, 4).ball(c, r * 0.99, (p || [0, 0, 0]).map((v, i) => v + pts.at(-1)[i]), 1, 6, 4); }
+  lathe(c, pts, p, rot, s, n = 11) { return this.add(new T.LatheGeometry(pts.map(q => new T.Vector2(...q)), few(n)), c, p, rot, s); }
+  tube(c, pts, r, seg = 10, p) { const g = new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(V)), Math.max(2, Math.round(seg * (LITE ? 0.4 : 0.6))), r, LITE ? 3 : 5); this.add(g, c, p); return this.ball(c, r * 0.99, (p || [0, 0, 0]).map((v, i) => v + pts[0][i]), 1, 6, 4).ball(c, r * 0.99, (p || [0, 0, 0]).map((v, i) => v + pts.at(-1)[i]), 1, 6, 4); }
   /** Smooth hull through cross-sections [z, halfWidth, halfHeight, centreY]. */
   loft(c, secs, p, e = 2.8, K = 12) {
-    const v = [], ix = []; for (const [z, w, h, y] of secs) for (let k = 0; k < K; k++) { const a = k / K * Math.PI * 2, x = Math.cos(a), q = Math.sin(a); v.push(Math.sign(x) * Math.abs(x) ** (2 / e) * w, y + Math.sign(q) * Math.abs(q) ** (2 / e) * h, z); }
+    K = few(K); const v = [], ix = []; for (const [z, w, h, y] of secs) for (let k = 0; k < K; k++) { const a = k / K * Math.PI * 2, x = Math.cos(a), q = Math.sin(a); v.push(Math.sign(x) * Math.abs(x) ** (2 / e) * w, y + Math.sign(q) * Math.abs(q) ** (2 / e) * h, z); }
     const S = secs.length; for (let i = 0; i < S - 1; i++) for (let k = 0; k < K; k++) { const a = i * K + k, b2 = i * K + (k + 1) % K; ix.push(a, a + K, b2, b2, a + K, b2 + K); }
     for (const [i, f] of [[0, 1], [S - 1, 0]]) { const m = v.length / 3; v.push(0, secs[i][3], secs[i][0]); for (let k = 0; k < K; k++) { const a = i * K + k, b2 = i * K + (k + 1) % K; f ? ix.push(m, a, b2) : ix.push(m, b2, a); } }
     if (secs[0][0] < secs.at(-1)[0]) for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
@@ -54,6 +56,7 @@ export class Builder {
 export const look = { rim: { value: new T.Color(0xbfd8ff) }, sky: { value: new T.Color(0x9fd0ff) } };
 /** Lambert plus a rim light, a sun highlight and a cheap sky reflection. gloss 0..1, rim 0..1, fur = fine painted grain. */
 export function dress(m, { gloss = 0, rim = 0, fur = 0 }) {
+  if (LITE) { m.gloss.value = gloss; return m; }
   m.onBeforeCompile = s => {
     s.uniforms.rimC = look.rim; s.uniforms.skyC = look.sky;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
@@ -72,7 +75,28 @@ outgoingLight+=directionalLights[0].color*(pow(nh,90.)*.45+pow(nh,18.)*.03)*lum;
 #include <opaque_fragment>`);
   }; m.customProgramCacheKey = () => `dress${gloss}-${rim}-${fur}`; return m;
 }
-const vc = () => new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+/** Light of the scene being drawn, for the Flash materials below. */
+const lit = { sunD: { value: new T.Vector3(0, 1, 0) }, sunC: { value: new T.Color() }, skyL: { value: new T.Color() }, gndL: { value: new T.Color() } };
+export function light(scene) {
+  const L = scene.userData.lights ||= [scene.children.find(o => o.isHemisphereLight), scene.children.find(o => o.isDirectionalLight)], [h, d] = L, k = 1 / Math.PI;
+  lit.skyL.value.copy(h.color).multiplyScalar(h.intensity * k); lit.gndL.value.copy(h.groundColor).multiplyScalar(h.intensity * k); lit.sunC.value.copy(d.color).multiplyScalar(d.intensity * k); lit.sunD.value.copy(d.position).sub(d.target.position).normalize();
+}
+/** Flash edition surface: the same sun and sky, worked out once per corner instead of once per dot. */
+export function plain(o) {
+  const m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, ...o }); m.gloss = { value: 0 };
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, lit, { gloss: m.gloss });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 sunD,sunC,skyL,gndL;uniform float gloss;varying vec3 vF,vB;').replace('#include <project_vertex>', `#include <project_vertex>
+vec3 wn=normal;
+#ifdef USE_INSTANCING
+wn=mat3(instanceMatrix)*wn;
+#endif
+wn=normalize(mat3(modelMatrix)*wn);float sd=dot(wn,sunD);vF=mix(gndL,skyL,wn.y*.5+.5)+sunC*max(sd,0.);vB=mix(gndL,skyL,.5-wn.y*.5)+sunC*max(-sd,0.);
+if(gloss>0.){vec3 wv=normalize((vec4(-mvPosition.xyz,0.)*viewMatrix).xyz);vF+=sunC*pow(max(dot(wn,normalize(wv+sunD)),0.),14.)*gloss*.5;}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vF,vB;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=gl_FrontFacing?vF:vB;');
+  }; m.customProgramCacheKey = () => 'plain'; return m;
+}
+const vc = () => LITE ? plain() : new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
 export const solid = dress(vc(), { rim: 0.16 }), paintM = dress(vc(), { gloss: 1, rim: 0.3 }), skinM = dress(vc(), { gloss: 0.3, rim: 0.5, fur: 0.11 }), woodM = dress(vc(), { gloss: 0.55, rim: 0.4, fur: 0.17 }), shiny = dress(vc(), { gloss: 0.8, rim: 0.45 });
 
 const INK = 0x1a1420;

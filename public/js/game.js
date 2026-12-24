@@ -3,7 +3,8 @@ import * as T from 'three';
 import { World, ITEMS, CHARS, DT, START } from './world.js';
 import { TRACKS, angDiff } from './tracks.js';
 import { RaceScene } from './scene.js';
-import { buildKart, shape } from './models.js';
+import { buildKart, shape, light } from './models.js';
+import { LITE } from './edition.js';
 import { Party } from './party.js';
 import { Post } from './post.js';
 import * as audio from './audio.js';
@@ -22,25 +23,25 @@ const icons = {}; export const icon = id => { const n = shape(id); if (!icons[n]
 
 export class Stage {
   constructor(canvas) {
-    this.r = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); this.r.shadowMap.type = T.PCFShadowMap; this.post = new Post(this.r); this.r.setScissorTest(true); this.r.autoClear = false;
+    this.r = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); this.r.shadowMap.type = T.PCFShadowMap; if (LITE) { this.r.toneMapping = T.NeutralToneMapping; this.r.toneMappingExposure = 1.1; this.r.info.autoReset = false; } else this.post = new Post(this.r); this.r.setScissorTest(true); this.r.autoClear = false;
     this.show = null; this.last = 0; this.fps = 60; this.frames = 0; this.fpsT = 0; this.cap = 0; this.ms = 0;
     addEventListener('resize', () => this.size()); const loop = now => { requestAnimationFrame(loop); this.frame(now); }; requestAnimationFrame(loop);
   }
-  config({ quality, scale, retro, cap }) { this.dyn = 1; this.quality = quality; this.scale = scale; this.retro = retro; this.cap = cap; this.r.shadowMap.enabled = quality > 0; this.post.config(quality, retro); this.size(); }
+  config({ quality, scale, retro, cap }) { this.dyn = 1; this.quality = quality; this.scale = scale; this.retro = retro; this.cap = cap; this.r.shadowMap.enabled = quality > 0; this.post?.config(quality, retro); this.size(); }
   size() {
-    const w = innerWidth, H = innerHeight, k = this.retro ? 270 / H : this.dyn * this.scale * Math.min(devicePixelRatio, this.quality === 2 ? 1.5 : 1); this.r.setPixelRatio(1); this.w = Math.max(2, Math.round(w * k)); this.h = Math.max(2, Math.round(H * k)); this.r.setSize(this.w, this.h, false); this.r.domElement.style.imageRendering = this.retro ? 'pixelated' : 'auto';
+    const w = innerWidth, H = innerHeight, k = this.retro ? 270 / H : LITE ? this.dyn * this.scale * Math.min(1, 720 / H) : this.dyn * this.scale * Math.min(devicePixelRatio, this.quality === 2 ? 1.5 : 1); this.r.setPixelRatio(1); this.w = Math.max(2, Math.round(w * k)); this.h = Math.max(2, Math.round(H * k)); this.r.setSize(this.w, this.h, false); this.r.domElement.style.imageRendering = this.retro ? 'pixelated' : 'auto';
   }
   frame(now) {
     const cap = this.show?.menu ? Math.min(this.cap || 60, 60) : this.cap; if (cap && now - this.last < 1000 / cap - 1.5) return; const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     if (now - this.fpsT > 500) { this.fps = this.frames * 1000 / (now - this.fpsT); this.frames = 0; this.fpsT = now; this.adapt(); } this.frames++;
     const t = performance.now(); this.r.info.reset(); this.show?.frame(dt); this.ms += (performance.now() - t - this.ms) * 0.05;
   }
-  /** Two seconds of low frame rate during a race lowers the internal resolution one step. */
-  adapt() { if (!(this.show instanceof Race) || document.hidden) { this.slow = 0; return; } this.slow = this.fps < Math.min(this.cap || 60, 60) * 0.85 ? (this.slow || 0) + 1 : 0; if (this.slow >= 4 && this.dyn > 0.6) { this.dyn *= 0.85; this.slow = 0; this.size(); } }
+  /** Two seconds (one in the Flash edition) of low frame rate during a race lower the internal resolution one step. */
+  adapt() { if (!(this.show instanceof Race) || document.hidden) { this.slow = 0; return; } this.slow = this.fps < Math.min(this.cap || 60, 60) * 0.85 ? (this.slow || 0) + 1 : 0; if (this.slow >= (LITE ? 2 : 4) && this.dyn > (LITE ? 0.5 : 0.6)) { this.dyn *= 0.85; this.slow = 0; this.size(); } }
   /** Compiles the scene's shaders in the background, for the target they will really draw to. */
-  compile(scene, cam) { this.r.setRenderTarget(this.post.main); const p = this.r.compileAsync(scene, cam); this.r.setRenderTarget(null); return p; }
+  compile(scene, cam) { this.r.setRenderTarget(this.post?.main || null); const p = this.r.compileAsync(scene, cam); this.r.setRenderTarget(null); return p; }
   draw(scene, cam, x = 0, y = 0, w = 1, hh = 1, speed = 0) { // fractions from the top-left corner
-    const X = Math.round(x * this.w), W = Math.round(w * this.w), H = Math.round(hh * this.h), Y = this.h - Math.round(y * this.h) - H; cam.aspect = W / H; cam.updateProjectionMatrix(); this.post.render(scene, cam, X, Y, W, H, speed);
+    const X = Math.round(x * this.w), W = Math.round(w * this.w), H = Math.round(hh * this.h), Y = this.h - Math.round(y * this.h) - H; cam.aspect = W / H; cam.updateProjectionMatrix(); if (LITE) { const r = this.r; r.setViewport(X, Y, W, H); r.setScissor(X, Y, W, H); r.clear(); light(scene); r.render(scene, cam); return; } this.post.render(scene, cam, X, Y, W, H, speed);
   }
 }
 

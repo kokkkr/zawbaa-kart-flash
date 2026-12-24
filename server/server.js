@@ -24,7 +24,7 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(ROOT + path.sep) || !MIME[path.extname(file)]) { res.writeHead(404).end(); return; }
   fs.stat(file, (e, st) => {
     if (e || !st.isFile()) { res.writeHead(404).end(); return; }
-    const tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`, zip = /gzip/.test(req.headers['accept-encoding'] || '') && /\.(js|css|html)$/.test(file);
+    const tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`, zip = !process.env.NO_ZIP && /gzip/.test(req.headers['accept-encoding'] || '') && /\.(js|css|html)$/.test(file);
     const head = { 'content-type': MIME[path.extname(file)], 'cache-control': p.startsWith('/vendor/') ? 'max-age=86400' : 'no-cache', etag: tag, vary: 'accept-encoding', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN' };
     if (req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); return; }
     const send = d => res.writeHead(200, zip ? { ...head, 'content-encoding': 'gzip' } : head).end(d), key = file + tag; if (zip && zipped.has(key)) return send(zipped.get(key));

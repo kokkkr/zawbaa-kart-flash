@@ -8,6 +8,7 @@ import { Net, NetRace } from './net.js';
 import * as audio from './audio.js';
 import { ACTIONS, DEF_KEYS, DEF_PAD, padName, keyName, pads, std, isPS, cal, PADN, keys, assign } from './input.js';
 import { SERVER } from './config.js';
+import { LITE } from './edition.js';
 
 // ---------------- saved data ----------------
 const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem('zk.' + k) || '{}') }; } catch { return { ...d }; } };
@@ -20,8 +21,11 @@ const COST = { karts: i => KARTS[i].cost, paints: () => 60, hats: () => 100 }, a
 
 // ---------------- shell ----------------
 const ui = document.getElementById('ui'), stage = new Stage(document.getElementById('gl')); let race = null, cup = null, screen = null, backTo = null, podium = null;
-const apply = () => { stage.config(S); audio.setVolume(S); document.getElementById('fps').hidden = !S.showFps; };
+const apply = () => { stage.config(LITE ? { ...S, quality: 0 } : S); audio.setVolume(S); document.getElementById('fps').hidden = !S.showFps; };
 setInterval(() => { if (S.showFps) document.getElementById('fps').textContent = `${Math.round(stage.fps)} FPS · ${stage.ms.toFixed(1)} ms${race?.netRace ? ` · نت ${Math.round(net.rtt)}` : ''}`; }, 500);
+// Delay to the server: in online races, and in the online screens before them.
+const pingE = document.getElementById('ping'), pingT = h('span'); pingE.title = 'سرعة وصولك للسيرفر. كل ما الرقم يقل، اللعب يبقى أنعم.'; pingE.append(h('i', '', h('b'), h('b'), h('b')), pingT);
+setInterval(() => { const p = race?.netRace || ['online', 'lobby'].includes(screen) && !ui.hidden ? net.ping : null; pingE.hidden = !p; if (!p) return; pingE.dataset.q = p < 110 ? 3 : p < 220 ? 2 : 1; pingT.textContent = `بنج ${Math.min(9999, Math.max(1, Math.round(p)))}`; }, 500);
 function toast(t, act) { const e = h('div', 'toast', t); if (act) e.append(btn(act[0], () => { e.remove(); act[1](); }, 'sm')); document.getElementById('toasts').append(e); setTimeout(() => e.remove(), act ? 15000 : 4000); }
 function btn(label, fn, cls = '') { const b = h('button', 'btn ' + cls, label); b.onclick = () => { audio.unlock(); audio.play(cls.includes('back') ? 'back' : 'ok'); fn(b); }; return b; }
 const field = (ph, val = '', o = {}) => Object.assign(h('input'), { placeholder: ph, value: val, maxLength: 24, autocomplete: 'off', ...o }), row = (...k) => h('div', 'row', ...k), labelled = (l, ...k) => h('label', 'field', h('span', '', l), ...k);
@@ -32,12 +36,12 @@ function show(name, back, ...kids) { const a = document.activeElement, stay = sc
 const head = (t, sub) => h('header', '', backTo_ ? btn('رجوع', () => backTo?.(), 'back sm') : null, h('h1', '', t), sub != null ? typeof sub === 'number' ? h('p', 'coins coin', String(sub)) : h('p', '', sub) : null); let backTo_ = true;
 // The menu background is built after the menu itself is on screen, and survives trips to the garage.
 let att = null, attT = 0, lastTrack;
-function setShow(o) { clearTimeout(attT); attT = 0; const s = stage.show; if (s && s !== o && s !== podium && s !== att) s.end(); if (att && o !== podium && o !== att) { att.end(); att = null; } stage.show = o; }
+function setShow(o) { if (LITE) document.body.classList.toggle('still', !o); clearTimeout(attT); attT = 0; const s = stage.show; if (s && s !== o && s !== podium && s !== att) s.end(); if (att && o !== podium && o !== att) { att.end(); att = null; } stage.show = o; }
 ui.addEventListener('mousedown', e => { if (!e.target.closest('button,input,a')) e.preventDefault(); });   // a click on nothing keeps the selection
 // Parts of a screen are redrawn when the server answers or an option changes; put the selection back where it was.
 let last = null; ui.addEventListener('focusin', e => { const b = e.target; last = b.tagName === 'BUTTON' ? [b.textContent, same([...ui.querySelectorAll('button')], b.textContent).indexOf(b)] : null; });
 new MutationObserver(() => { if (ui.hidden || screen === 'couch' || !last || document.activeElement !== document.body) return; const all = [...ui.querySelectorAll('button:not(:disabled)')], m = same(all, last[0]); (m[last[1]] || m[0] || all[0])?.focus({ preventScroll: true }); }).observe(ui, { childList: true, subtree: true });
-const attract = () => { audio.music('menu'); if (att) { if (stage.show !== att) setShow(att); return; } if (attT) return; setShow(null); attT = setTimeout(() => { attT = 0; const a = new Attract(stage, lastTrack), id = attT = -1; stage.compile(a.rs.scene, a.cam).catch(() => {}).then(() => { if (attT !== id) return a.end(); attT = 0; setShow(att = a); for (const d of TRACKS) preload(d.theme); }); }, 60); };
+const attract = () => { audio.music('menu'); if (att) { if (stage.show !== att) setShow(att); return; } if (attT) return; setShow(null); if (LITE) return; attT = setTimeout(() => { attT = 0; const a = new Attract(stage, lastTrack), id = attT = -1; stage.compile(a.rs.scene, a.cam).catch(() => {}).then(() => { if (attT !== id) return a.end(); attT = 0; setShow(att = a); for (const d of TRACKS) preload(d.theme); }); }, 60); };
 const showPodium = () => { podium ||= new Podium(stage); setShow(podium); };
 
 // ---------------- main menu ----------------
@@ -48,7 +52,7 @@ let mainAt = 'العب', modeAt = 'quick';
 /** Four choices and nothing else; what the highlighted one does is written once, at the bottom. */
 function menu() {
   race = null; cup = null; attract(); const it = (t, hint, fn, c = '') => { const b = btn(t, () => { mainAt = t; fn(); }, 'mi ' + c); b.dataset.hint = hint; if (t === mainAt) b.dataset.first = 1; return b; };
-  show('menu', null, h('div', 'logo', h('strong', '', 'زوبعة'), h('em', '', 'كارت')), h('nav', '',
+  show('menu', null, h('div', 'logo', h('strong', '', 'زوبعة'), h('em', '', 'كارت'), LITE ? h('b', 'flash', 'فلاش') : null), h('nav', '',
     it('العب', 'سباق، كأس، معركة، أو ضد الساعة', play), it('أونلاين', 'العب مع صحابك من أي مكان', online), it('مع اللي جنبك', 'من لاعبين لأربعة على نفس الجهاز', couch), it('الجراج', 'المتسابقين والعربيات والألوان', garage)),
     h('p', 'hint'), h('footer', '', iconBtn('cup', 'المتصدرين', boards), iconBtn('gear', 'الإعدادات', () => settings(menu)), app ? iconBtn('exit', 'خروج', () => app.quit()) : null), h('span', 'coins coin purse', String(P.coins)));
 }
@@ -223,7 +227,7 @@ function teach(box, done) {
 }
 function settings(back = menu) {
   const re = () => settings(back), ch = (k, o) => choice(o, S[k], v => { S[k] = v; save(); apply(); }), yn = [[false, 'لأ'], [true, 'أيوه']], slide = k => { const e = Object.assign(h('input'), { type: 'range', min: 0, max: 1, step: 0.05, value: S[k] }); e.oninput = () => { S[k] = +e.value; audio.unlock(); apply(); save(); if (k === 'sfx') audio.play('move'); }; return e; }; let body;
-  if (tab === 'video') body = [labelled('الجودة', ch('quality', [[0, 'خفيف'], [1, 'متوسط'], [2, 'عالي']])), labelled('الدقة', ch('scale', [[0.5, '50%'], [0.75, '75%'], [1, '100%']])), labelled('شكل زمان (بكسل)', ch('retro', yn)), labelled('حد الفريمات', ch('cap', [[30, '30'], [60, '60'], [0, 'من غير']])), app ? labelled('VSync (بيتطبق بعد إعادة التشغيل)', choice(yn, S.vsync, v => { S.vsync = v; save(); app.vsync(v); })) : null, labelled('ملء الشاشة', choice(yn, !!document.fullscreenElement, v => { v ? document.documentElement.requestFullscreen() : document.exitFullscreen(); })), labelled('اعرض الفريمات', ch('showFps', yn)), h('small', '', 'الجودة بتتطبق من السباق اللي بعده.')];
+  if (tab === 'video') body = [LITE ? null : labelled('الجودة', ch('quality', [[0, 'خفيف'], [1, 'متوسط'], [2, 'عالي']])), labelled('الدقة', ch('scale', [[0.5, '50%'], [0.75, '75%'], [1, '100%']])), labelled('شكل زمان (بكسل)', ch('retro', yn)), labelled('حد الفريمات', ch('cap', [[30, '30'], [60, '60'], [0, 'من غير']])), app ? labelled('VSync (بيتطبق بعد إعادة التشغيل)', choice(yn, S.vsync, v => { S.vsync = v; save(); app.vsync(v); })) : null, labelled('ملء الشاشة', choice(yn, !!document.fullscreenElement, v => { v ? document.documentElement.requestFullscreen() : document.exitFullscreen(); })), labelled('اعرض الفريمات', ch('showFps', yn)), LITE ? null : h('small', '', 'الجودة بتتطبق من السباق اللي بعده.')];
   if (tab === 'audio') body = [labelled('المؤثرات', slide('sfx')), labelled('المزيكا', slide('music'))];
   const tabs = choice([['video', 'الصورة'], ['audio', 'الصوت'], ['controls', 'التحكم']], tab, v => { tab = v; if (v === 'controls') sec = null; re(); });
   if (tab === 'controls') { const [bar, box] = controls(re); return show('settings', back, head('الإعدادات'), h('div', 'top', tabs, bar), box); }

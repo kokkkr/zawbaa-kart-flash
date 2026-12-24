@@ -3,7 +3,7 @@ import { World, encode, decode, RULES } from './world.js';
 import { TRACKS } from './tracks.js';
 
 export class Net {
-  constructor(WS = globalThis.WebSocket) { this.WS = WS; this.h = {}; this.ws = null; this.rtt = 0; this.own = 0; this.help = []; }
+  constructor(WS = globalThis.WebSocket) { this.WS = WS; this.h = {}; this.ws = null; this.rtt = 0; this.own = 0; this.help = []; this.heard = 0; }
   on(t, f) { this.h[t] = f; return this; }
   fire(t, m) { this.h[t]?.(m); }
   get up() { return this.ws?.readyState === 1; }
@@ -12,7 +12,7 @@ export class Net {
     return new Promise((res, rej) => {
       let ws; try { ws = this.ws = new this.WS(url); } catch (e) { rej(e); return; }
       const t = setTimeout(() => { rej(new Error('timeout')); ws.close(); }, 45000); // free hosts can take a while to wake up
-      ws.onopen = () => { clearTimeout(t); this.ver = 0; this.send({ t: 'ver', v: RULES }); const ping = () => { this.blast({ t: 'ping', n: performance.now() }); }; ping(); this.pt = setInterval(ping, 2000); res(); };
+      ws.onopen = () => { clearTimeout(t); this.ver = 0; this.send({ t: 'ver', v: RULES }); const ping = () => { this.blast({ t: 'ping', n: performance.now() }); }; ping(); this.pt = setInterval(ping, 1000); this.heard = performance.now(); res(); };
       ws.onerror = () => { clearTimeout(t); rej(new Error('connect')); };
       ws.onclose = () => { clearInterval(this.pt); if (this.ws === ws) this.alone(); if (this.ws === ws) { this.ws = null; this.fire('down'); } };
       ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'pong') { this.own = performance.now() - m.n; this.best(); } else if (m.t === 'kicked') { this.alone(); this.fire(m.t, m); } else if (m.t === 'joined') { this.fire(m.t, m); this.scout(m); } else if (m.t === 'ver') this.ver = m.v; else this.fire(m.t, m); };
@@ -21,7 +21,9 @@ export class Net {
   send(m) { if (m.t === 'leave') this.alone(); if (this.up) this.ws.send(JSON.stringify(m)); }
   /** Sends on every line; the first copy to arrive counts. */
   blast(m) { this.send(m); const s = JSON.stringify(m); for (const h of this.help) if (h.ws.readyState === 1) h.ws.send(s); }
-  best() { this.rtt = Math.min(this.own || 1e9, ...this.help.map(h => h.rtt)); }
+  best() { this.heard = performance.now(); this.rtt = Math.min(this.own || 1e9, ...this.help.map(h => h.rtt)); }
+  /** Delay to show the player, in ms: there and back on the best line. When answers stop coming it grows instead of staying on the last good number. */
+  get ping() { const quiet = performance.now() - this.heard - 1000; return this.up ? quiet > this.rtt + 500 ? quiet : this.rtt : null; }
   alone() { this.hunt = null; for (const h of this.help) { h.ws.onclose = null; h.ws.close(); } this.help = []; }
   /** Some providers send every new connection down a different route, and a few of those routes are slow or lose data.
    *  So a player in a room keeps up to two spare lines next to the main one, and looks for a fast one while none is. */

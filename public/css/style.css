@@ -160,3 +160,10 @@ input{font:16px Cairo,Tahoma;color:var(--cream);background:var(--ink);border:2px
 .room{display:flex;align-items:center;gap:12px;width:100%;padding:8px 12px;background:var(--ink);border:2px solid transparent;border-radius:12px;color:var(--cream);font:inherit;text-align:start;cursor:pointer}.room .face{--s:44px;flex:none;border-width:2px}.room>span{flex:1;min-width:0;display:flex;flex-direction:column}.room b,.room small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.room b{font-size:19px;line-height:1.35}
 .room em{font-style:normal;font-size:14px;padding:1px 10px;border-radius:20px;background:rgba(88,214,141,.18);color:var(--mint)}.room em.lock{background:rgba(255,201,60,.16);color:var(--sun)}.room strong{font-size:16px;white-space:nowrap}.room:hover{border-color:var(--line)}#ui .rooms .room:focus{outline-offset:-2px;box-shadow:0 0 0 3px var(--sun)}.room.shut{opacity:.6}
 @media(max-width:1000px){.scr-online .cols{grid-template-columns:1fr}}
+/* Flash edition: a still picture behind the menus instead of a live race */
+.still #gl{visibility:hidden}.still{background:var(--ink) url(../img/mode-quick.jpg) center/cover}
+.logo .flash{font:400 34px/1.1 Lalezar;color:var(--ink);background:var(--mint);border:5px solid var(--ink);border-radius:12px;padding:3px 16px 0;margin:-52px 246px 0 0}
+/* connection delay */
+#ping{position:fixed;left:18px;bottom:16px;z-index:4;display:flex;align-items:center;gap:7px;direction:rtl;font:700 16px/1 Cairo;font-variant-numeric:tabular-nums;color:var(--cream);background:rgba(27,16,48,.72);border-radius:9px;padding:6px 10px;--q:#58d68d}#ping[hidden]{display:none}#ping[data-q="2"]{--q:#ffc93c}#ping[data-q="1"]{--q:#ff5a4f}
+.racing #ping{left:auto;bottom:auto;right:calc(22px*var(--z,1));top:calc(244px*var(--z,1));pointer-events:none}.racing #hud.nomap~#ping{top:calc(92px*var(--z,1))}
+#ping i{display:flex;align-items:flex-end;gap:2px;height:14px;direction:ltr}#ping b{width:4px;height:5px;border-radius:1px;background:var(--q)}#ping b:nth-child(2){height:9px}#ping b:nth-child(3){height:14px}#ping[data-q="1"] b:nth-child(n+2),#ping[data-q="2"] b:nth-child(3){background:#ffffff40}
